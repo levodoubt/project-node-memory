@@ -87,24 +87,14 @@ function readCase(name, target, opts = {}, pyArgs) {
 }
 
 // toc 不套 --json 外壳，直接比文本（去掉 CLI print 的尾部换行）
-// 1.5.8 起缺省 parent 由**结构**决定：平铺写的 `<node>` 是并列兄弟（都挂在文件节点下）；
-// Python 旧版按 `first_node_tid` 把第二个及以后的 `<node>` 链到「本文件第一个 `<node>`」下。
-// 这是有意分叉——比较时抹平 `note:inline` 的缩进差异，分叉本身单独断言。
+// 1.5.8 起缺省 parent 由**结构**决定：平铺写的 `<node>` 是并列兄弟（都挂在文件节点下）。
+// 2026-11 Python 追平后两侧同构，直接全字段比（含「整支 N 字符」）。
 {
   const pyToc = py(['read', 'doc:index', '--toc']).replace(/\s+$/, '')
   const jsToc = cmdRead(nodes, 'doc:index', { toc: true }).text
-  const flatten = (s) => s.replace(/\n +- note:inline/g, '\n  - note:inline')
-  // 1.5.16 起 toc 头部对「有子节的节点」多报一个「整支 N 字符」；子节集合本身受上面的
-  // 缺省 parent 分叉影响，所以这一项只比结构、不比整支量（整支量由 scripts/check.mjs 断言）。
-  const stripWhole = (s) => flatten(s).replace(/ · 整支 \d+ 字符/g, '')
-  check('read doc:index toc', stripWhole(pyToc), stripWhole(jsToc))
-  check('toc 头部用「整支」报下沉量（JS 侧）', true, /- doc:index · .*整支 \d+ 字符/.test(jsToc))
-  check('缺省 parent 分叉：Python 把 inline 链在 explicit 下', true, /\n {4}- note:inline/.test(pyToc))
-  check(
-    '缺省 parent 分叉：JS 让 inline 与 explicit 并列',
-    true,
-    /\n {2}- note:explicit[\s\S]*\n {2}- note:inline/.test(jsToc),
-  )
+  check('read doc:index toc', pyToc, jsToc)
+  check('toc 头部用「整支」报下沉量（两侧）',
+    true, /- doc:index · .*整支 \d+ 字符/.test(pyToc) && /- doc:index · .*整支 \d+ 字符/.test(jsToc))
 }
 
 // node 模式：Python 侧含「本节点含 N 个子节」提示且会展开引用 → 只比前言的纯文本前缀
@@ -123,12 +113,12 @@ function readCase(name, target, opts = {}, pyArgs) {
   check('read 未命中 code', 2, got.code)
 }
 
-// 有意的分叉：前缀能命中唯一的文件节点（Python 侧是 error，JS 侧是 200）
+// 前缀兜底（1.4.2）：两侧都接受前缀唯一命中文件节点（Python 追平后行为一致）
 {
   const got = cmdRead(nodes, 'doc:inde', {})
   check('前缀兜底：JS 命中文件节点', true, got.code === 0 && got.text.startsWith('# 工程索引'))
   const pyGot = py(['read', 'doc:inde']).trim()
-  check('前缀兜底：Python 仍报未找到（预期分叉）', true, pyGot.startsWith('未找到节点'))
+  check('前缀兜底：Python 命中文件节点（追平）', true, pyGot.startsWith('# 工程索引'))
 }
 
 // 整支超上限：1.5.9 起 JS 侧改成「截断 + 续读坐标」，Python 参考实现仍报错。
@@ -157,16 +147,15 @@ for (const [name, q] of [
   )
 }
 
-// diag：只比 error 列表（warning 侧 1.1 新增了旧语法/未引用定义等检查）
-// 位置型引用在 Python 里是 error、1.1 起降为 warning（链接不像展开那样复制正文），单独比。
+// diag：errors 全等；位置型引用两侧都是 warning（Python 追平后一致）
 {
   const expect = JSON.parse(py(['diag']))
   const got = cmdDiag(nodes, { problems }).report
-  check('diag errors', expect.errors.filter((e) => !/位置型/.test(e)), got.errors)
+  check('diag errors', expect.errors, got.errors)
   check(
-    'diag 位置型降级为 warning',
+    'diag 位置型两侧均为 warning',
     true,
-    expect.errors.some((e) => /位置型/.test(e)) === got.warnings.some((w) => /位置型/.test(w)),
+    expect.warnings.some((w) => /位置型/.test(w)) === got.warnings.some((w) => /位置型/.test(w)),
   )
 }
 
