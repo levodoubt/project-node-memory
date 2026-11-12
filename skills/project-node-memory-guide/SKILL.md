@@ -1,6 +1,6 @@
 ---
 name: project-node-memory-guide
-version: 1.5.18
+version: 1.6.0
 description: 用 .nodekb/ + kb_* 工具沉淀项目长期知识（设计决策、踩坑、事实常量、待办、交接）时的写法规范——什么时候该写、文件怎么分、TID 怎么起、唯一事实用 tscl 怎么共享、先读什么再写什么。准备创建知识库时先读该技能。
 ---
 
@@ -42,6 +42,8 @@ kb_search query=...         # toc 里找不到再搜
 | `todo/`          | 未完成事项、阻塞、交接           | 有明确的下一步动作             |
 | `index/entry.md` | 总入口与落位约定                 | 只放导航，不放正文             |
 
+做完的事别留在 todo：定稿进 `doc/`，踩坑进 `lessons/`；**中途留档**（还要按 TID 找回的旧清单、旧交接）用「隐藏节点」（见下）。
+
 推荐做法，可自行增删。**一个主题一个文件**，单文件建议 1 KB - 4 KB；变大按子主题拆成 `##` 段或独立文件，过小就合并。
 
 ## 节点、TID 与引用
@@ -52,6 +54,7 @@ kb_search query=...         # toc 里找不到再搜
 - **属性缺省**：`title` = `name`；`type` = 目录名；`parent` = **文件节点**（同文件多个 `<node>` 是兄弟，不链式）。属性单双引号等价。
 - **读可以前缀兜底**（`target=doc:02` 命中 `doc:02-运行环境`），**写引用要写全**。
 - **代码区不解析**：围栏与行内代码里的 `[[…]]` / `<node>` / `<tscl>` 是示例，不解析、不计引用、不跟改名（``` ` 与 `~~~` 同等）。
+- **隐藏（归档）节点**：`<node name="x" hidden="true">`、段 `## 标题 {hidden}`、文件放进同目录 `.hidden/`（TID 不变）；父隐藏整支不陈列。默认不进目录/检索/图，**按 TID 直读永远可以**；`include_hidden=true` 才连目录看，写它要 `allow_hidden=true`；隐藏支里禁止定义 `tscl`（diag 报 error）。
 - 两种引用：`[[node="TID"]]` 出链接不复制正文；`[[tscl="fact:x"]]` 把定义体嵌进来（**同一 id 全库只能定义一次**，值用 `fact:` 前缀）。
 
 细节（大小写化、`###` 不建节点、嵌套、行内定义、宏体约束）：`references/syntax.md`。
@@ -85,11 +88,11 @@ kb_write target=doc/03-...md      mode=append  content=...
 
 ## 诊断（`kb_diag`）
 
-| 档         | 含义                                                                                                                  | 怎么处理                   |
-| ---------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `errors`   | 真损坏：悬空引用、重复 TID/定义、树环、未闭合 `<node>`/`<tscl>`                                                       | 必修                       |
-| `warnings` | 疑似漂移：旧语法裸引用、位置型 TID 链接、孤儿节点、散文里不可解析的 TID 文本、TID 大小写不合规、违反本库 `rules.json` | 按需处理                   |
-| `advice`   | 没问题但可改进：碎片文件、缺入口/H1、段节点过长、示例被写成了定义                                                     | 建议处理，不影响 exit_code |
+| 档 | 含义 | 怎么处理 |
+| --- | --- | --- |
+| `errors` | 真损坏：悬空引用、重复 TID/定义、树环、未闭合 `<node>`/`<tscl>` | 必修 |
+| `warnings` | 疑似漂移：旧语法裸引用、位置型 TID 链接、孤儿节点、散文里不可解析的 TID 文本、TID 大小写不合规、违反本库 `rules.json` | 按需处理 |
+| `advice` | 没问题但可改进：碎片文件、缺入口/H1、段节点过长、示例被写成了定义 | 建议处理，不影响 exit_code |
 
 - `advice` 每条带 `fix`，一次最多 5 条，不会让 `kb_diag` 失败（CI 可以无视）。
 - 确属有意、又不想每次看见：`diag_ignore.json` 的 `advice` 按 `{code, tid}` 压掉单条，`warnings` 按整条文案正则压掉一条 warning（1.5.17）。
@@ -111,11 +114,11 @@ kb_write target=doc/03-...md      mode=append  content=...
 
 ## 明细索引
 
-| 需要时读                | 内容                                                       |
-| ----------------------- | ---------------------------------------------------------- |
-| `references/syntax.md`  | TID 全规则、属性缺省、两种引用、行内定义、代码区、渲染上限 |
-| `references/write.md`   | `kb_write` 全部限制、`target` 判定、校验两层、四道拦截     |
-| `references/diag.md`    | 三档细节、advice 阈值与判据、豁免表（五组）、TID 文本核对  |
-| `references/cli.md`     | `nodekb` 命令表、`--json`、退出码、批量改名计划文件        |
-| `references/rules.md`   | `rules.json` 两个键的语义与现成配置                        |
-| `references/changes.md` | 版本升级说明：新版本更新了什么                             |
+| 需要时读 | 内容 |
+| --- | --- |
+| `references/syntax.md` | TID 全规则、属性缺省、两种引用、行内定义、代码区、渲染上限 |
+| `references/write.md` | `kb_write` 全部限制、`target` 判定、校验两层、四道拦截 |
+| `references/diag.md` | 三档细节、advice 阈值与判据、豁免表（五组）、TID 文本核对 |
+| `references/cli.md` | `nodekb` 命令表、`--json`、退出码、批量改名计划文件 |
+| `references/rules.md` | `rules.json` 两个键的语义与现成配置 |
+| `references/changes.md` | 版本升级说明：新版本更新了什么 |

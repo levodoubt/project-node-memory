@@ -10,13 +10,14 @@
 
 Agent 默认靠 `read` / `grep` / `glob` 找东西，代价是**试探**：grep 到 5 个文件，逐个 read，才发现真正要的只有其中一段。本插件把这层收敛成四件事：
 
-| 能力                                | 对应工具               | 省下什么                                          |
-| ----------------------------------- | ---------------------- | ------------------------------------------------- |
-| 先看结构再读正文                    | `kb_read mode=toc`     | 一次 ~200 token 的目录视图替代整篇 read           |
-| 稳定 TID 寻址（`doc:03-build:3.1`） | `kb_read target=…`     | 不受行号漂移影响；改文件不打断引用                |
-| 引用就地展开（转写）                | `kb_read mode=subtree` | 一次拿到装配好的上下文，不用手动拼                |
-| 大节点分窗读 / 找词只要命中行       | `kb_read offset/limit/find` | 17k 字符的段不用整段吃进上下文               |
-| 结构自检                            | `kb_diag`              | 悬空引用 / 引用位置型段落 / 循环 / 孤儿，改完就查 |
+| 能力                                | 对应工具                    | 省下什么                                          |
+| ----------------------------------- | --------------------------- | ------------------------------------------------- |
+| 先看结构再读正文                    | `kb_read mode=toc`          | 一次 ~200 token 的目录视图替代整篇 read           |
+| 稳定 TID 寻址（`doc:03-build:3.1`） | `kb_read target=…`          | 不受行号漂移影响；改文件不打断引用                |
+| 引用就地展开（转写）                | `kb_read mode=subtree`      | 一次拿到装配好的上下文，不用手动拼                |
+| 大节点分窗读 / 找词只要命中行       | `kb_read offset/limit/find` | 17k 字符的段不用整段吃进上下文                    |
+| 结构自检                            | `kb_diag`                   | 悬空引用 / 引用位置型段落 / 循环 / 孤儿，改完就查 |
+| 归档而不删（隐藏节点）              | `hidden` / `{hidden}` / `.hidden/` | 默认不进目录与检索，按 TID 仍读得到         |
 
 返回文本体积设上限：`mode=subtree` 超过 `maxlen`（默认 50000 字符）会**截断到行边界**，并在结尾给出 `offset=` 续读坐标（`maxlen=0` 仍可强取全量）——不静默丢内容，也不因为「太长」整次调用失败。
 
@@ -59,15 +60,15 @@ dsh plugin add ./project-node-memory-<版本>.tgz
 
 全部可选，写在 `cordis.patch.yml` 的该行 `config:` 下：
 
-| 键               | 默认                                                                    | 作用                                                          |
-| ---------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `workspace`      | 无（自动判定）                                                          | 覆盖「工作区」。判定顺序见下；工具侧优先取会话头里的 cwd      |
-| `libraries`      | 无                                                                      | `名字: 目录`，显式登记工作区之外的库（目录下需有 `.nodekb/`） |
-| `registries`     | 工作区 `.nodekb/registry.json` + 用户全局注册表                         | 额外的 `kb_registry.json`（与 Python 版同格式）               |
-| `exclude`        | 见下                                                                    | 库发现时忽略的目录名，支持 `*` 通配；`!pattern` 强制放行      |
-| `prompt.enabled` | `true`                                                                  | 是否注册系统提示词段落                                        |
-| `skill.enabled`  | `true`                                                                  | 是否把随包 Skill 注册进宿主 `skills` 服务                     |
-| `git`            | `true`                                                                  | 库内嵌 git 快照：每次 `kb_write` 后自动 commit；`false` 关掉  |
+| 键               | 默认                                                                                   | 作用                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `workspace`      | 无（自动判定）                                                                         | 覆盖「工作区」。判定顺序见下；工具侧优先取会话头里的 cwd                                       |
+| `libraries`      | 无                                                                                     | `名字: 目录`，显式登记工作区之外的库（目录下需有 `.nodekb/`）                                  |
+| `registries`     | 工作区 `.nodekb/registry.json` + 用户全局注册表                                        | 额外的 `kb_registry.json`（与 Python 版同格式）                                                |
+| `exclude`        | 见下                                                                                   | 库发现时忽略的目录名，支持 `*` 通配；`!pattern` 强制放行                                       |
+| `prompt.enabled` | `true`                                                                                 | 是否注册系统提示词段落                                                                         |
+| `skill.enabled`  | `true`                                                                                 | 是否把随包 Skill 注册进宿主 `skills` 服务                                                      |
+| `git`            | `true`                                                                                 | 库内嵌 git 快照：每次 `kb_write` 后自动 commit；`false` 关掉                                   |
 | `advice`         | `{ display: true, minFragNodes: 10, fragChars: 500, longSection: 10000, maxItems: 5 }` | `kb_diag` 第三档 `advice`：`display: false` 整块关掉，`limit` 控条数（`0` = 不限），其余是阈值 |
 
 `exclude` 默认忽略这些名字：`tmp`、`tmp_*`、`temp*`、`.tmp*`、`*_probe`、`nodekb_lab`、`__pycache__`、`_release_assets`、`venv`。临时目录、探针目录里的 `.nodekb` 通常是实验残渣，列进选择器只会碍事。要放行某个目录写 `"!tmp_keep"`；要额外忽略写 `"scratch"`（与默认名单叠加）。
@@ -96,18 +97,19 @@ config:
 
 ## 工具
 
-| 工具            | 干什么                                                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kb_list`       | 有哪些库（含绝对路径与来源）、本会话判定的工作区；末尾还会提醒「另有 N 个库不在本工作区」（打开过的库记在 `~/.dsh/nodekb/index.json`，不参与名字解析）。不确定传什么 `kb` 时先调它 |
-| `kb_read`       | `target` + `mode`（`subtree` 默认 / `node` / `toc` / `raw`）+ `maxlen`；`toc` 默认只展开两层（`depth` 可调，`0` = 只看本节点），有子节的节点会报「整支 N 字符」；另有 `offset` / `limit`（行窗）与 `find`（只回命中行，带文件行号；整串没中时按词退让） |
-| `kb_search`     | 中文友好检索（2-gram + 多词加权 + 少见时退化子串），返回稳定 TID、类型、源行、片段；`lines: true` 再加每节点 ≤3 条行级命中                |
-| `kb_diag`       | 结构自检：`errors` / `warnings` / `advice` 三档；`advice` 是「还能更省」的改进建议，不影响退出码                                             |
-| `kb_backlinks`  | 谁引用了它。改 TID / 删节点前先跑                                                                                                            |
-| `kb_init`       | 建 `.nodekb` 骨架（幂等），默认铺出 `doc/ lessons/ todo/ index/` 与落位约定；`parts` 只要其中几个                                            |
-| `kb_register`   | 把已有的库登记进**项目自己**的 `kb_registry.json`（不写全局表、不改配置）                                                                    |
-| `kb_write`      | 写库：`append` / `replace` / `create` / `node`（就地改写一个 `<node>` 块或 `##` 段）；写前校验、写后自检、**成功后自动快照**                 |
-| `kb_rename`     | 文件改名 + 全库引用一起改写；写前重读，别人刚改的不覆盖                                                                                      |
-| `kb_vcs_status` | 内嵌 git 的最近几条快照 + 未提交改动（`count` 默认 5）；`kb_write` / `kb_rename` 成功后自动快照，`git: false` 可关；git 缺失时只说明，不报错 |
+| 工具            | 干什么                                                                                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kb_list`       | 有哪些库（含绝对路径与来源）、本会话判定的工作区；末尾还会提醒「另有 N 个库不在本工作区」（打开过的库记在 `~/.dsh/nodekb/index.json`，不参与名字解析）。不确定传什么 `kb` 时先调它                                                                      |
+| `kb_read`       | `target` + `mode`（`subtree` 默认 / `node` / `toc` / `raw`）+ `maxlen`；`toc` 默认只展开两层（`depth` 可调，`0` = 只看本节点），有子节的节点会报「整支 N 字符」；另有 `offset` / `limit`（行窗）与 `find`（只回命中行，带文件行号；整串没中时按词退让）；`include_hidden: true` 才把归档节点列进目录 |
+| `kb_search`     | 中文友好检索（2-gram + 多词加权 + 少见时退化子串），返回稳定 TID、类型、源行、片段；`lines: true` 再加每节点 ≤3 条行级命中；归档节点默认不参与（`include_hidden: true` 才搜）                                                                             |
+| `kb_diag`       | 结构自检：`errors` / `warnings` / `advice` 三档；`advice` 是「还能更省」的改进建议，不影响退出码                                                                                                                                                        |
+| `kb_backlinks`  | 谁引用了它。改 TID / 删节点前先跑                                                                                                                                                                                                                       |
+| `kb_init`       | 建 `.nodekb` 骨架（幂等），默认铺出 `doc/ lessons/ todo/ index/` 与落位约定；`parts` 只要其中几个                                                                                                                                                       |
+| `kb_register`   | 把已有的库登记进**项目自己**的 `kb_registry.json`（不写全局表、不改配置）                                                                                                                                                                               |
+| `kb_write`      | 写库：`append` / `replace` / `create` / `node`（就地改写一个 `<node>` 块或 `##` 段）；写前校验、写后自检、**成功后自动快照**；写归档（隐藏）节点要显式 `allow_hidden: true`                                                              |
+| `kb_rename`     | 文件改名 + 全库引用一起改写；写前重读，别人刚改的不覆盖                                                                                                                                                                                                 |
+| `kb_hide`       | 归档 / 取消归档一个入口：`target` 归档（文件移进同目录 `.hidden/`、`##` 段加 `{hidden}`、`<node>` 加 `hidden="true"`；TID 不变、按 TID 仍可读），`unhide` 反向恢复                                                                                      |
+| `kb_vcs_status` | 内嵌 git 的最近几条快照 + 未提交改动（`count` 默认 5）；`kb_write` / `kb_rename` 成功后自动快照，`git: false` 可关；git 缺失时只说明，不报错                                                                                                            |
 
 读类工具（`kb_list` / `kb_read` / `kb_search` / `kb_backlinks` / `kb_diag`）都接受 `format: "json"`：直接把算好的结构化字段给出来（`tid/source/lines/chars/hits`，diag 为 `{errors, warnings, advice, exit_code}`），Agent 不用再回头解析散文；`kb_diag` 在 json 模式下不抛异常，成败看 `exit_code`。
 
@@ -242,7 +244,8 @@ nodekb vcs log --kb F:/proj --count 5
 
 ```md
 ## 3.1 编译契约            → 节点 tid = doc:03-build:3.1（位置型）
-<node name="fact:abi" type="fact" parent="doc:03-build">
+## 3.2 旧方案 {hidden}     → 同上，但标记为归档（默认不进目录与检索）
+<node name="fact:abi" type="fact" parent="doc:03-build" hidden="true">
 正文                                    ← 显式节点
 </node>
 
@@ -264,6 +267,8 @@ nodekb vcs log --kb F:/proj --count 5
 - `<node tid="…">` 与 `<node name="…">` 等价（`title="…"` 可另给显示名）。
 - 缺 `name`/`tid` 的 `<node>` 会整段按正文处理并在 `kb_diag` 里报 warning——不会静默消失，`</node>` 也不会漏进正文。
 
+隐藏节点（归档，1.6.0）：`<node hidden="true">`、`## 标题 {hidden}`、文件放进同目录的 `.hidden/`（TID 不变）三种载体；**父隐藏则整支不陈列**。默认不进 `toc`、检索与图，按 TID 直读**永远可以**（末尾多一行脚注）；`include_hidden: true` / `nodekb --hidden` 才连目录一起看。`kb_diag` 不豁免检查，摘要多 `hidden: N`；`tscl` 定义写在隐藏支里直接报 **error**；写归档节点要 `allow_hidden: true`。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
+
 代码区（``` / ~~~ 围栏与 `行内代码`）里的 `[[…]]`、`<node>`、`<tscl>` 都当**示例**：不解析、不计引用、不算定义、也不跟着改名（闭围栏要同字符且不短于开围栏）。写文档时不必再改全角括号。
 
 显式节点的 TID **不要求含冒号**（`<node name="abi">` 的 TID 就是 `abi`）；属性值单双引号等价。`kb_write` 的 `target` 先查库里的 TID，再当库根文件名 / 路径（自动补 `.md`），三者都不是就拒绝，不会在库根凭空造出解析器看不见的文件。
@@ -274,7 +279,7 @@ nodekb vcs log --kb F:/proj --count 5
 
 1. `content` 里的 CRLF 先归一成 LF，落盘再按原文件的换行拼回去——不会写出 `\r\r\n`；`append` 的结尾换行由工具补，`CRLF` 文件里不会混进裸 `LF`。
 2. `content` 里出现 `</node>` 直接拒（它是包在本节点外面的结构，写进正文会把节点提前截断）；`<node>` / `<tscl>` 开标签要求成对（未闭合会吞掉后面的节点/段）。单行的 `<node name="x">正文</node>` 与「行首定义 + 同行后缀」的 `<tscl id="v">1</tscl> 说明` 都是合法写法。整篇 `replace` 不校验成对——那种情况作者说了算。
-3. 路径必须是小写 `.md`，且不能有点开头的目录/文件（`.draft/x.md`、`.hidden.md` 解析器会跳过，等于写了个看不见的文件）。
+3. 路径必须是小写 `.md`，且不能有点开头的目录/文件（`.draft/x.md` 解析器会跳过，等于写了个看不见的文件）——**唯一例外 `.hidden/`**：那是文件级归档的约定目录，里面的文件仍被解析、只标记隐藏。
 4. 回执里的路径统一 `/` 分隔；段写入自动补「标题 / 空行 / 正文 / 空行」，且连写多次不会累积空行。
 
 写进去的坏结构（手改 / git 合并 / `replace` 逃生口）由解析器收尾兜底：未闭合的 `<node>` / `<tscl>` 会让 `kb_diag` 报 **error**（1.5.6 前是 0 error / 0 warning，段节点会悄悄消失）。
@@ -349,10 +354,12 @@ node test/parity.mjs        # 与 Python 原实现逐条对拍（需要 python �
 - 直接 `read` / `grep` / `edit` 照常，`[[TID]]` 退化成普通文本（不再展开、不再校验）。
 - Python 版 nodekb（MCP）读同一个库，格式一致——`test/parity.mjs` 16 项对拍守的就是这条。
 - 重新装回任意后续版本，库不需要迁移。
-- 唯一会变糙的是**维护性**：手改文件后没有 `diag` 兜底，改名要靠手搬引用（`kb_rename` 不在时没人帮你改 `[[old]]`）。
+- 唯一会变糙的是**维护性**：手改文件后没有 `diag` 兜底，改名要靠手搬引用。
 
 ## License
 
 MIT
+
 <!-- probe -->
+
 <!-- probe -->

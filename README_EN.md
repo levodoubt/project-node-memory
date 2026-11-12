@@ -17,6 +17,7 @@ By default an agent reaches for `read` / `grep` / `glob`, and pays for **trial a
 | In-place reference expansion (transclusion) | `kb_read mode=subtree` | Assembled context in one call instead of manual stitching |
 | Window into a big node / find one word | `kb_read offset/limit/find` | A 17k-character section no longer has to enter the context whole |
 | Structure self-check | `kb_diag` | Dangling refs, refs to positional sections, cycles, orphans — check right after editing |
+| Archive without deleting (hidden nodes) | `hidden` / `{hidden}` / `.hidden/` | Out of the outline and search by default, still readable by TID |
 
 Renders are size-capped too: a `mode=subtree` render above `maxlen` (default 50,000 characters) is cut at a line boundary, and the tail of the reply carries an `offset=` to continue from (`maxlen=0` still forces the full text) — nothing is dropped silently, and a long render no longer fails the whole call.
 
@@ -99,14 +100,15 @@ The right column renders at most 10,000 characters per view (with a truncation n
 | Tool | What it does |
 |---|---|
 | `kb_list` | Which libraries exist (absolute paths and origins) plus the workspace this call resolved to; the tail also reports "N more libraries outside this workspace" (previously opened libraries are remembered in `~/.dsh/nodekb/index.json`, which never takes part in name resolution). Call this first when unsure what `kb` to pass |
-| `kb_read` | `target` + `mode` (`subtree` default / `node` / `toc` / `raw`) + `maxlen`; `toc` expands two levels by default (`depth` tunable, `0` = this node only) and reports "whole subtree N chars" for nodes with children; plus `offset` / `limit` (line window) and `find` (matching lines only, with file line numbers; falls back to word-level matching when the exact phrase misses) |
-| `kb_search` | CJK-friendly retrieval (2-gram index + multi-term weighting + substring fallback), returns stable TID, type, source line, snippet; `lines: true` adds up to 3 line hits per node |
+| `kb_read` | `target` + `mode` (`subtree` default / `node` / `toc` / `raw`) + `maxlen`; `toc` expands two levels by default (`depth` tunable, `0` = this node only) and reports "whole subtree N chars" for nodes with children; plus `offset` / `limit` (line window) and `find` (matching lines only, with file line numbers; falls back to word-level matching when the exact phrase misses); `include_hidden: true` lists archived nodes in the outline |
+| `kb_search` | CJK-friendly retrieval (2-gram index + multi-term weighting + substring fallback), returns stable TID, type, source line, snippet; `lines: true` adds up to 3 line hits per node; archived nodes are skipped unless `include_hidden: true` |
 | `kb_diag` | Structure self-check in three tiers: `errors` / `warnings` / `advice`; `advice` is "could be leaner" guidance and never affects the exit code |
 | `kb_backlinks` | Who references this node. Run before renaming a TID or deleting a node |
 | `kb_init` | Scaffold `.nodekb` (idempotent): `doc/ lessons/ todo/ index/` plus placement conventions; `parts` narrows which directories it lays out |
 | `kb_register` | Register an existing library in the **project's own** `kb_registry.json` (never the global registry or the plugin config) |
-| `kb_write` | Write into the library: `append` / `replace` / `create` / `node` (rewrite one `<node>` block or `##` section in place); validates, self-checks, **auto-snapshots** on success |
+| `kb_write` | Write into the library: `append` / `replace` / `create` / `node` (rewrite one `<node>` block or `##` section in place); validates, self-checks, **auto-snapshots** on success; writing an archived (hidden) node needs an explicit `allow_hidden: true` |
 | `kb_rename` | Rename a file and rewrite every reference pointing at it; re-reads before writing, so concurrent edits are never clobbered |
+| `kb_hide` | Archive or unarchive a node with one entry: `target` archives (file moves into a sibling `.hidden/`, `##` section gains `{hidden}`, `<node>` gains `hidden="true"`; the TID stays stable and readable by TID), `unhide` reverses it |
 | `kb_vcs_status` | Recent snapshots + uncommitted changes of the library's embedded git repo (`count` defaults to 5); `kb_write` / `kb_rename` snapshot automatically, `git: false` turns it off; explains itself when git is missing |
 
 The read-side tools (`kb_list` / `kb_read` / `kb_search` / `kb_backlinks` / `kb_diag`) all take `format: "json"`: they hand back the structured fields they already computed (`tid/source/lines/chars/hits`, and `{errors, warnings, advice, exit_code}` for diag) instead of prose the agent would have to slice again; in json mode `kb_diag` does not throw — success is whatever `exit_code` says.
@@ -242,7 +244,8 @@ Add `"hidden": true` to an entry to keep it as an **alias only**: `kb="my-notes"
 
 ```md
 ## 3.1 Compile contract     → node tid = doc:03-build:3.1 (positional)
-<node name="fact:abi" type="fact" parent="doc:03-build">
+## 3.2 Old design {hidden}  → same TID rules, but archived (out of outline and search by default)
+<node name="fact:abi" type="fact" parent="doc:03-build" hidden="true">
 body                                    ← explicit node
 </node>
 
@@ -264,6 +267,8 @@ Hard rules:
 - `<node tid="…">` and `<node name="…">` are equivalent (`title="…"` gives a display name).
 - A `<node>` without `name`/`tid` falls back to plain body text and raises a `kb_diag` warning — it never vanishes silently, and `</node>` never leaks into the text.
 
+Hidden nodes (archival, 1.6.0): `<node hidden="true">`, `## heading {hidden}`, or a file moved into a `.hidden/` directory beside it (TID unchanged); **a hidden parent hides the whole branch**. They stay out of `toc`, search and the graph by default, while reading by TID **always works** (one footnote line is appended); pass `include_hidden: true` / `nodekb --hidden` to list them too. `kb_diag` still checks everything and reports `hidden: N`; a `tscl` definition inside a hidden branch is an **error**; writing an archived node needs `allow_hidden: true`. Use it for finished `todo` entries and expired `handover` notes — deleting them leaves only git history, which nobody greps. 
+
 Fences (``` or ~~~, closing fence same char and at least as long) and `` `inline code` `` are opaque everywhere: `[[…]]`, `<node>`, `<tscl>` and `#` inside them are examples — not parsed, not counted as references, not counted as definitions, not renamed. You never have to switch to full-width brackets when writing docs.
 
 Explicit node TIDs **need no colon** (`<node name="abi">` → TID `abi`), and attribute values accept single or double quotes alike. `kb_write`'s `target` resolves as: an existing TID → a root file name → a path (`.md` appended); anything else is refused instead of creating a stray file at the library root that the parser cannot see.
@@ -274,7 +279,7 @@ All of them belong to the "reported success, library corrupted" family, added in
 
 1. `content` is normalised to LF first and re-joined with the file's own newline style — never `\r\r\n`; an `append` gets its trailing newline from the tool, so a CRLF file never ends up with a bare `LF`.
 2. `content` containing `</node>` is refused (that tag belongs *outside* the node — writing it truncates the node); `<node>` / `<tscl>` open tags must be balanced (an unclosed one swallows whatever follows). Legal forms stay legal: a single-line `<node name="x">text</node>`, and a line-start `<tscl id="v">1</tscl> trailing prose`. A whole-file `mode=replace` is exempt from the balance check — there the author is in charge.
-3. Paths must end in lowercase `.md` and no segment may start with a dot (`.draft/x.md`, `.hidden.md` are skipped by the parser, so writing there produces an invisible file).
+3. Paths must end in lowercase `.md` and no segment may start with a dot (`.draft/x.md` is skipped by the parser, so writing there produces an invisible file) — **with one exception, `.hidden/`**: that is the file-level archive convention, and files inside it are still parsed, only marked hidden.
 4. Receipts print `/`-separated paths; a section write adds "heading / blank / body / blank" and rewriting it repeatedly never piles up blank lines.
 
 Unclosed structure that gets in by hand edit, `git merge`, or the `mode=replace` escape hatch is caught by the parser itself: `kb_diag` reports an unclosed `<node>` / `<tscl>` as an **error** (before 1.5.6 it was 0 error / 0 warning while section nodes silently disappeared).

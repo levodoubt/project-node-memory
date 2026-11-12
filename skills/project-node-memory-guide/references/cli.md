@@ -5,11 +5,11 @@
 | 命令 | 作用 |
 | --- | --- |
 | `nodekb list [--all]` | 列可用的库（`--all` 连全局登记一起列） |
-| `nodekb read <TID\|定义id>` | 同 `kb_read`：`--node/--toc/--raw`、`--offset/--limit`、`--find 词` |
-| `nodekb search <查询>` | 同 `kb_search`：`--lines`、`--type`、`--limit` |
+| `nodekb read <TID\|定义id>` | 同 `kb_read`：`--node/--toc/--raw`、`--offset/--limit`、`--find 词`、`--hidden` |
+| `nodekb search <查询>` | 同 `kb_search`：`--lines`、`--type`、`--limit`、`--hidden` |
 | `nodekb backlinks <TID\|定义id>` | 同 `kb_backlinks` |
-| `nodekb diag [--strict]` | 同 `kb_diag`，退出码 0/2 |
-| `nodekb write <TID\|相对路径>` | 同 `kb_write`：`--mode`、`--content/--file/--stdin` |
+| `nodekb diag [--strict]` | 同 `kb_diag`，退出码 0/2；文本摘要里带 `隐藏 N` |
+| `nodekb write <TID\|相对路径>` | 同 `kb_write`：`--mode`、`--content/--file/--stdin`、`--allow-hidden` |
 | `nodekb rename <目标> <新文件名>` | 同 `kb_rename`，`--dry-run` 只报不动；`--batch 计划.json` 批量改 |
 | `nodekb vcs [status\|log] [--count N]` | 快照历史（只读） |
 
