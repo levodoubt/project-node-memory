@@ -54,7 +54,7 @@ kb_search query=...         # toc 里找不到再搜
 - **属性缺省**：`title` = `name`；`type` = 目录名；`parent` = **文件节点**（同文件多个 `<node>` 是兄弟，不链式）。属性单双引号等价。
 - **读可以前缀兜底**（`target=doc:02` 命中 `doc:02-运行环境`），**写引用要写全**。
 - **代码区不解析**：围栏与行内代码里的 `[[…]]` / `<node>` / `<tscl>` 是示例，不解析、不计引用、不跟改名（``` ` 与 `~~~` 同等）。
-- **隐藏（归档）节点**：`<node name="x" hidden="true">`、段 `## 标题 {hidden}`、文件放进同目录 `.hidden/`（TID 不变）；父隐藏整支不陈列。默认不进目录/检索/图，**按 TID 直读永远可以**；`include_hidden=true` 才连目录看，写它要 `allow_hidden=true`；隐藏支里禁止定义 `tscl`（diag 报 error）。
+- **隐藏（归档）节点**：`<node name="x" hidden="true">`、段 `## 标题 {hidden}`、文件放进同目录 `.hidden/`（TID 不变）；父隐藏整支不陈列。默认不进目录/检索/图，**按 TID 直读永远可以**；`include_hidden=true` 才连目录看，写它要 `allow_hidden=true`；隐藏支里禁止定义 `tscl`（diag 报 error）。动手用 `kb_hide target=…`：它把正文搬进同目录 `.hidden/`（超 `limits.bytes` 才新建文档，原位置记 `.hidden/.archive.json`），`unhide=` 插回原处。
 - 两种引用：`[[node="TID"]]` 出链接不复制正文；`[[tscl="fact:x"]]` 把定义体嵌进来（**同一 id 全库只能定义一次**，值用 `fact:` 前缀）。
 
 细节（大小写化、`###` 不建节点、嵌套、行内定义、宏体约束）：`references/syntax.md`。

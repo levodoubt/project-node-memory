@@ -108,7 +108,7 @@ config:
 | `kb_register`   | 把已有的库登记进**项目自己**的 `kb_registry.json`（不写全局表、不改配置）                                                                                                                                                                               |
 | `kb_write`      | 写库：`append` / `replace` / `create` / `node`（就地改写一个 `<node>` 块或 `##` 段）；写前校验、写后自检、**成功后自动快照**；写归档（隐藏）节点要显式 `allow_hidden: true`                                                              |
 | `kb_rename`     | 文件改名 + 全库引用一起改写；写前重读，别人刚改的不覆盖                                                                                                                                                                                                 |
-| `kb_hide`       | 归档 / 取消归档一个入口：`target` 归档（文件移进同目录 `.hidden/`、`##` 段加 `{hidden}`、`<node>` 加 `hidden="true"`；TID 不变、按 TID 仍可读），`unhide` 反向恢复                                                                                      |
+| `kb_hide`       | 归档 / 取消归档一个入口：`target` 归档——正文整段搬进同目录 `.hidden/` 的归档文档（放得下就复用现有文档，超 `limits.bytes` 才新建；TID 不变，未编号的段改用 `<文件TID>:archived-N`），`unhide` 按侧车记录插回原位置                                                                 |
 | `kb_vcs_status` | 内嵌 git 的最近几条快照 + 未提交改动（`count` 默认 5）；`kb_write` / `kb_rename` 成功后自动快照，`git: false` 可关；git 缺失时只说明，不报错                                                                                                            |
 
 读类工具（`kb_list` / `kb_read` / `kb_search` / `kb_backlinks` / `kb_diag`）都接受 `format: "json"`：直接把算好的结构化字段给出来（`tid/source/lines/chars/hits`，diag 为 `{errors, warnings, advice, exit_code}`），Agent 不用再回头解析散文；`kb_diag` 在 json 模式下不抛异常，成败看 `exit_code`。
@@ -267,7 +267,9 @@ nodekb vcs log --kb F:/proj --count 5
 - `<node tid="…">` 与 `<node name="…">` 等价（`title="…"` 可另给显示名）。
 - 缺 `name`/`tid` 的 `<node>` 会整段按正文处理并在 `kb_diag` 里报 warning——不会静默消失，`</node>` 也不会漏进正文。
 
-隐藏节点（归档，1.6.0）：`<node hidden="true">`、`## 标题 {hidden}`、文件放进同目录的 `.hidden/`（TID 不变）三种载体；**父隐藏则整支不陈列**。默认不进 `toc`、检索与图，按 TID 直读**永远可以**（末尾多一行脚注）；`include_hidden: true` / `nodekb --hidden` 才连目录一起看。`kb_diag` 不豁免检查，摘要多 `hidden: N`；`tscl` 定义写在隐藏支里直接报 **error**；写归档节点要 `allow_hidden: true`。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
+隐藏节点（归档，1.6.0）：三种载体——`<node hidden="true">`、`## 标题 {hidden}`、文件放进同目录的 `.hidden/`；**父隐藏则整支不陈列**。默认不进 `toc`、检索与图，按 TID 直读**永远可以**（末尾多一行脚注）；`include_hidden: true` / `nodekb --hidden` 才连目录一起看。`kb_diag` 不豁免检查，摘要多 `hidden: N`；`tscl` 定义写在隐藏支里直接报 **error**；写归档节点要 `allow_hidden: true`。
+
+`kb_hide` 归档时把正文整段搬进同目录 `.hidden/` 的归档文档（按 `limits.bytes` 打包：放得下就追加进现有文档，放不下才新建），节点在外面从原位摘掉——**TID 不变**（未编号的段会与后移的段撞 TID，改用 `<文件TID>:archived-N`）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=` 恢复时按锚点插回原处。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
 
 代码区（``` / ~~~ 围栏与 `行内代码`）里的 `[[…]]`、`<node>`、`<tscl>` 都当**示例**：不解析、不计引用、不算定义、也不跟着改名（闭围栏要同字符且不短于开围栏）。写文档时不必再改全角括号。
 

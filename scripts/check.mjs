@@ -3164,32 +3164,87 @@ section('tscl 定义与双语法')
   const kbU = path.join(tmpU, '.nodekb')
   fs.mkdirSync(path.join(kbU, 'doc'), { recursive: true })
   fs.mkdirSync(path.join(kbU, 'todo'), { recursive: true })
-  fs.writeFileSync(path.join(kbU, 'doc/a.md'), '# 甲\n\n## 现行\n\n正文。\n\n## 另一节\n\n内容。\n', 'utf8')
+  fs.writeFileSync(path.join(kbU, 'doc/a.md'), '# 甲\n\n## 08 现行\n\n正文。\n\n## 09 另一节\n\n内容。\n', 'utf8')
   fs.writeFileSync(path.join(kbU, 'doc/b.md'), '# 乙\n\n<node name="shown">\n\n可见\n\n</node>\n', 'utf8')
   fs.writeFileSync(path.join(kbU, 'todo/001.md'), '# 待办\n\n做完。\n', 'utf8')
+  fs.writeFileSync(path.join(kbU, 'doc/c.md'), '# 丙\n\n## 归档我\n\n内容。\n', 'utf8')
 
   const { setHidden } = await import(url(path.join(root, 'lib/engine/hide.js')))
   const openU = () => parse_library(kbU, [])
   const libU = () => ({ nodekb: kbU, nodes: openU() })
+  const docA = () => fs.readFileSync(path.join(kbU, 'doc/a.md'), 'utf8')
+  const hid = path.join(kbU, 'doc/.hidden')
+  const allHidden = () =>
+    fs.existsSync(hid)
+      ? fs
+          .readdirSync(hid)
+          .filter((f) => f.endsWith('.md'))
+          .map((f) => fs.readFileSync(path.join(hid, f), 'utf8'))
+          .join('\n')
+      : ''
 
-  const hSec = setHidden(libU(), 'doc:a:1', true)
-  ok('归档段节点：标题末尾加 {hidden}', hSec.kind === 'section' && fs.readFileSync(path.join(kbU, 'doc/a.md'), 'utf8').includes('## 现行 {hidden}'), JSON.stringify(hSec))
-  ok('归档段节点后重解析：TID 不变且隐藏', openU().get('doc:a:1').hidden === true && openU().get('doc:a:1').title === '现行', '')
-  const uSec = setHidden(libU(), 'doc:a:1', false)
-  ok('恢复段节点：去掉 {hidden} 且重新可见', uSec.kind === 'section' && openU().get('doc:a:1').hidden === false, JSON.stringify(uSec))
+  const hSec = setHidden(libU(), 'doc:a:08', true)
+  ok(
+    '归档段节点：原文摘掉、正文连 TID 进 .hidden/',
+    hSec.tid === 'doc:a:08' &&
+      !docA().includes('## 08 现行') &&
+      /<node name="doc:a:08"[^>]*hidden="true"/.test(allHidden()) &&
+      allHidden().includes('正文。'),
+    JSON.stringify(hSec),
+  )
+  ok(
+    '归档段节点：侧车记下原位置',
+    fs.existsSync(path.join(hid, '.archive.json')) && !!JSON.parse(fs.readFileSync(path.join(hid, '.archive.json'), 'utf8')).entries['doc:a:08'],
+    '',
+  )
+  ok('归档段节点后重解析：TID 不变、隐藏、标题不变', openU().get('doc:a:08')?.hidden === true && openU().get('doc:a:08')?.title === '08 现行', '')
+
+  const hSec2 = setHidden(libU(), 'doc:a:09', true)
+  ok('第二次归档：复用同一份未达上限的归档文档', hSec2.archivedTo === hSec.archivedTo, `${hSec.archivedTo} / ${hSec2.archivedTo}`)
+
+  const uSec = setHidden(libU(), 'doc:a:08', false)
+  ok(
+    '恢复段节点：回到原位置、重新可见',
+    docA().includes('## 08 现行') && !docA().includes('## 09') && openU().get('doc:a:08')?.hidden === false,
+    JSON.stringify(uSec),
+  )
+  const uSec2 = setHidden(libU(), 'doc:a:09', false)
+  ok(
+    '全部恢复后：顺序回到原样、归档目录清空',
+    docA().indexOf('## 08 现行') < docA().indexOf('## 09 另一节') && allHidden() === '' && !fs.existsSync(path.join(hid, '.archive.json')),
+    JSON.stringify(uSec2),
+  )
 
   const hNode = setHidden(libU(), 'shown', true)
-  ok('归档 <node>：开标签加 hidden="true"', hNode.kind === 'node' && /<node name="shown" hidden="true">/.test(fs.readFileSync(path.join(kbU, 'doc/b.md'), 'utf8')), JSON.stringify(hNode))
-  ok('归档 <node> 后重解析：隐藏生效', openU().get('shown').hidden === true, '')
+  ok(
+    '归档 <node>：连正文搬进 .hidden/',
+    !fs.readFileSync(path.join(kbU, 'doc/b.md'), 'utf8').includes('shown') && /<node name="shown"[^>]*hidden="true"/.test(allHidden()) && allHidden().includes('可见'),
+    JSON.stringify(hNode),
+  )
+  ok('归档 <node> 后重解析：隐藏生效', openU().get('shown')?.hidden === true, '')
   const uNode = setHidden(libU(), 'shown', false)
-  ok('恢复 <node>：去掉 hidden 属性', uNode.kind === 'node' && !/hidden/.test(fs.readFileSync(path.join(kbU, 'doc/b.md'), 'utf8')), JSON.stringify(uNode))
+  ok('恢复 <node>：回到 b.md 且重新可见', fs.readFileSync(path.join(kbU, 'doc/b.md'), 'utf8').includes('<node name="shown">') && openU().get('shown')?.hidden === false, JSON.stringify(uNode))
+
+  // 超过 limits.bytes 的就不硬塞：该目录上限 120 字节，两段正文各 240 字节都放不下
+  fs.writeFileSync(path.join(kbU, 'rules.json'), JSON.stringify({ limits: { bytes: { doc: 120 } } }), 'utf8')
+  fs.writeFileSync(path.join(kbU, 'doc/e.md'), `# 戊\n\n## 01 甲段\n\n${'甲'.repeat(80)}\n\n## 02 乙段\n\n${'乙'.repeat(80)}\n`, 'utf8')
+  const big1 = setHidden(libU(), 'doc:e:01', true)
+  const big2 = setHidden(libU(), 'doc:e:02', true)
+  ok('超过 limits.bytes 时另起一份归档文档', big1.archivedTo !== big2.archivedTo, `${big1.archivedTo} / ${big2.archivedTo}`)
+
+  const cPath = path.join(kbU, 'doc/c.md')
+  const hPos = setHidden(libU(), 'doc:c:1', true)
+  ok('未编号段归档：改用 archived-N 避免与后移的段撞 TID', hPos.tid === 'doc:c:archived-1' && hPos.originalTid === 'doc:c:1', JSON.stringify(hPos))
+  ok('未编号段归档后：新 TID 隐藏、原文摘掉', openU().get('doc:c:archived-1')?.hidden === true && !fs.readFileSync(cPath, 'utf8').includes('## 归档我'), '')
+  const uPos = setHidden(libU(), 'doc:c:archived-1', false)
+  ok('未编号段恢复：标题回到文件里、重新可见', fs.readFileSync(cPath, 'utf8').includes('## 归档我') && openU().get('doc:c:1')?.hidden === false, JSON.stringify(uPos))
 
   const hFile = setHidden(libU(), 'todo:001', true)
   ok('归档文件：整份移进同目录 .hidden/ 并报 moved', !!hFile.moved && fs.existsSync(path.join(kbU, 'todo', '.hidden', '001.md')) && !fs.existsSync(path.join(kbU, 'todo/001.md')), JSON.stringify(hFile))
-  ok('归档文件后：TID 不变、整支隐藏', openU().get('todo:001').hidden === true, '')
+  ok('归档文件后：TID 不变、整支隐藏', openU().get('todo:001')?.hidden === true, '')
   const uFile = setHidden(libU(), 'todo:001', false)
   ok('恢复文件：移回上级目录', fs.existsSync(path.join(kbU, 'todo/001.md')) && !fs.existsSync(path.join(kbU, 'todo', '.hidden', '001.md')), JSON.stringify(uFile))
-  ok('恢复文件后：重新可见', openU().get('todo:001').hidden === false, '')
+  ok('恢复文件后：重新可见', openU().get('todo:001')?.hidden === false, '')
 
   const errOf = (fn) => {
     try {
@@ -3199,9 +3254,10 @@ section('tscl 定义与双语法')
       return String(e.message || e)
     }
   }
-  setHidden(libU(), 'doc:a:2', true)
-  const again = errOf(() => setHidden(libU(), 'doc:a:2', true))
+  setHidden(libU(), 'doc:a:09', true)
+  const again = errOf(() => setHidden(libU(), 'doc:a:09', true))
   ok('重复归档给提示（已经隐藏）', /已经是隐藏节点|已经是隐藏段/.test(again), again.slice(0, 120))
+  setHidden(libU(), 'doc:a:09', false)
   const folder = errOf(() => setHidden(libU(), 'doc', true))
   ok('文件夹节点不能归档，提示归档里面的东西', /文件夹节点/.test(folder) && /\.hidden\//.test(folder), folder.slice(0, 160))
   const noop = errOf(() => setHidden(libU(), 'shown', false))
@@ -3221,12 +3277,12 @@ section('tscl 定义与双语法')
   const execH = { agent: { id: 's-hide' } }
   const hideTool = regH.get('kb_hide')
   ok('归档与恢复合并成一个 kb_hide 工具', !!hideTool && !regH.has('kb_unhide'), [...regH.keys()].filter((n) => n.startsWith('kb_hide')).join(','))
-  fs.writeFileSync(path.join(kbU, 'doc/c.md'), '# 丙\n\n## 归档我\n\n内容。\n', 'utf8')
-  const hr = await hideTool.execute({ target: 'doc:c:1', kb: kbU }, execH)
-  ok('kb_hide target 归档段节点', /已归档/.test(hr.text) && openU().get('doc:c:1').hidden === true, hr.text.split('\n')[0])
-  const ur = await hideTool.execute({ unhide: 'doc:c:1', kb: kbU }, execH)
-  ok('kb_hide unhide 恢复段节点', /已恢复/.test(ur.text) && openU().get('doc:c:1').hidden === false, ur.text.split('\n')[0])
-  const bothErr = await hideTool.execute({ target: 'doc:c:1', unhide: 'doc:c:1', kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
+  fs.writeFileSync(path.join(kbU, 'doc/d.md'), '# 丁\n\n## 01 归档我\n\n内容。\n', 'utf8')
+  const hr = await hideTool.execute({ target: 'doc:d:01', kb: kbU }, execH)
+  ok('kb_hide target 归档段节点', /已归档/.test(hr.text) && /归档文档:/.test(hr.text) && openU().get('doc:d:01')?.hidden === true, hr.text.split('\n')[0])
+  const ur = await hideTool.execute({ unhide: 'doc:d:01', kb: kbU }, execH)
+  ok('kb_hide unhide 恢复段节点', /已恢复/.test(ur.text) && openU().get('doc:d:01')?.hidden === false, ur.text.split('\n')[0])
+  const bothErr = await hideTool.execute({ target: 'doc:d:01', unhide: 'doc:d:01', kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
   ok('target 与 unhide 同时给报错', /只能给一个/.test(bothErr), bothErr.slice(0, 120))
   const noneErr = await hideTool.execute({ kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
   ok('两个都不给报错', /两个都没给/.test(noneErr), noneErr.slice(0, 120))
