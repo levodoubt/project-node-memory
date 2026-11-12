@@ -38,10 +38,10 @@ process.on('exit', cleanup)
 // 所以把 python 的 stdout 直接写到文件描述符上，再读文件。
 const TMP = path.join(WORK, '.parity-out.txt')
 
-function py(args) {
+function py(args, lib = FIX) {
   const fd = fs.openSync(TMP, 'w')
   try {
-    spawnSync(PY, ['-m', 'kb', ...args, '--lib', FIX], {
+    spawnSync(PY, ['-m', 'kb', ...args, '--lib', lib], {
       env: { ...process.env, PYTHONPATH: PY_SRC, PYTHONIOENCODING: 'utf-8' },
       stdio: ['ignore', fd, 'inherit'],
     })
@@ -51,8 +51,8 @@ function py(args) {
   return fs.readFileSync(TMP, 'utf8').replace(/\r\n/g, '\n') // python 文本模式把 \n 写成 \r\n
 }
 
-function pyJson(args) {
-  return JSON.parse(py([...args, '--json']))
+function pyJson(args, lib = FIX) {
+  return JSON.parse(py([...args, '--json'], lib))
 }
 
 const problems = []
@@ -159,8 +159,42 @@ for (const [name, q] of [
   )
 }
 
-if (fails.length === 0) {
-  fs.writeFileSync(path.join(import.meta.dirname, '.parity-fails.txt'), 'ALL OK\n')
+// 隐藏节点（1.6.0）：三种载体（`.hidden/`、`{hidden}`、`hidden="true"`）在同一份夹具里，
+// 两侧解析出的目录 / 检索 / 直读 / diag 必须同构。夹具复制到 WORK 下另一份，不动 sample。
+{
+  const HID = path.join(WORK, 'hidden-lib')
+  fs.cpSync(FIXTURE, HID, { recursive: true })
+  const kbH = path.join(HID, '.nodekb')
+  fs.mkdirSync(path.join(kbH, 'todo', '.hidden'), { recursive: true })
+  fs.writeFileSync(path.join(kbH, 'todo', '.hidden', '001-old.md'), '# 旧待办\n\n已归档的待办。\n', 'utf8')
+  fs.writeFileSync(
+    path.join(kbH, 'doc', 'hid.md'),
+    '# 隐藏\n\n## 归档段 {hidden}\n\n旧段。\n\n## 现行段\n\n新段。\n\n<node name="facts2" hidden="true">\n\n隐值\n\n</node>\n',
+    'utf8',
+  )
+  const problemsH = []
+  const nodesH = parse_library(kbH, problemsH)
+
+  const tocPy = py(['read', 'root', '--toc'], HID).replace(/\s+$/, '')
+  check('隐藏：toc 默认两侧同构', tocPy, cmdRead(nodesH, 'root', { toc: true }).text)
+  const tocPyH = py(['read', 'root', '--toc', '--hidden'], HID).replace(/\s+$/, '')
+  check('隐藏：toc --hidden 两侧同构', tocPyH, cmdRead(nodesH, 'root', { toc: true, includeHidden: true }).text)
+  check('隐藏：按 TID 直读两侧同文', py(['read', 'todo:001-old'], HID).trim(), cmdRead(nodesH, 'todo:001-old', {}).text.trim())
+
+  const sPy = pyJson(['search', '已归档的待办', '--limit', '10'], HID)
+  const sJs = cmdSearch(nodesH, '已归档的待办', { limit: 10 })
+  check('隐藏：检索默认两侧都不命中', sPy.count, sJs.result.count)
+  const sPyH = pyJson(['search', '已归档的待办', '--limit', '10', '--hidden'], HID)
+  const sJsH = cmdSearch(nodesH, '已归档的待办', { limit: 10, includeHidden: true })
+  check('隐藏：检索 --hidden 两侧命中集合一致', sPyH.hits.map((h) => h.tid), sJsH.result.hits.map((h) => h.tid))
+
+  const dPy = JSON.parse(py(['diag'], HID))
+  const dJs = cmdDiag(nodesH, { problems: problemsH }).report
+  check('隐藏：diag hidden_count 一致', dPy.hidden_count, dJs.hidden_count)
+  check('隐藏：diag errors 一致', dPy.errors, dJs.errors)
+}
+
+if (fails.length === 0) {  fs.writeFileSync(path.join(import.meta.dirname, '.parity-fails.txt'), 'ALL OK\n')
   console.log(`parity OK: ${pass}/${pass}`)
 } else {
   const lines = [`parity FAIL: ${pass} ok, ${fails.length} bad`]

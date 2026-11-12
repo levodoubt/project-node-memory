@@ -102,8 +102,8 @@ const stubCtx = {
 const dispose = host.apply(stubCtx, {})
 ok('apply 返回 disposer', typeof dispose === 'function')
 const names = registered.map((t) => t.name)
-ok('注册 10 个工具', registered.length === 10, names.join(','))
-for (const want of ['kb_list', 'kb_read', 'kb_search', 'kb_diag', 'kb_backlinks', 'kb_init', 'kb_register', 'kb_write', 'kb_rename', 'kb_vcs_status']) {
+ok('注册 11 个工具', registered.length === 11, names.join(','))
+for (const want of ['kb_list', 'kb_read', 'kb_search', 'kb_diag', 'kb_backlinks', 'kb_init', 'kb_register', 'kb_write', 'kb_rename', 'kb_vcs_status', 'kb_hide']) {
   ok(`工具 ${want} 在册`, names.includes(want))
 }
 ok('每个工具都有 description', registered.every((t) => typeof t.description === 'string' && t.description.length > 20))
@@ -149,8 +149,8 @@ ok(
     {},
   )
   const toolsMod = await import(url(path.join(root, 'lib/host/tools.js')))
-  ok('单个工具注册失败不带走其余的', solo.length === 9 && !solo.includes('kb_read'), solo.join(','))
-  ok('失败清单可自证', JSON.stringify(toolsMod.toolState().failed) === '["kb_read"]' && toolsMod.toolState().registered === 9, JSON.stringify(toolsMod.toolState()))
+  ok('单个工具注册失败不带走其余的', solo.length === 10 && !solo.includes('kb_read'), solo.join(','))
+  ok('失败清单可自证', JSON.stringify(toolsMod.toolState().failed) === '["kb_read"]' && toolsMod.toolState().registered === 10, JSON.stringify(toolsMod.toolState()))
 }
 
 // 改名前的旧 route（闭包里的旧符号）在调用时必须转到跳板 —— 「改名不重启」全靠这一步
@@ -209,7 +209,7 @@ ok('kb_backlinks 认出 doc:index', backl.backlinks.some((b) => b.tid === 'doc:i
   const schemas = JSON.stringify(registered.map((t) => t.parameters))
   ok('工具 schema 里没有 lib 参数', !/"lib"/.test(schemas))
   const allProps = registered.flatMap((t) => Object.keys(t.parameters.properties || {}))
-  ok('定位参数只剩一个 kb', allProps.filter((p) => p === 'kb').length === 7 && !allProps.includes('lib'), JSON.stringify(allProps))
+  ok('定位参数只剩一个 kb', allProps.filter((p) => p === 'kb').length === 8 && !allProps.includes('lib'), JSON.stringify(allProps))
 }
 
 let diagThrew = null
@@ -1485,7 +1485,7 @@ section('tscl 定义与双语法')
   }
   host.apply(ctx2, {})
   const t2 = Object.fromEntries(reg.map((t) => [t.name, t]))
-  ok('第二套 ctx 也注册 10 个工具', reg.length === 10, reg.map((t) => t.name).join(','))
+  ok('第二套 ctx 也注册 11 个工具', reg.length === 11, reg.map((t) => t.name).join(','))
 
   const listed = await t2.kb_list.execute({}, { agent: { id: 's-1' } })
   ok('工作区取自会话头 cwd', path.resolve(listed.workspace) === path.resolve(wsRoot), String(listed.workspace))
@@ -1880,7 +1880,7 @@ section('tscl 定义与双语法')
   }
   buildTools(ctxG, { git: false })
   const execG = { agent: { id: 's-g' } }
-  ok('git:false 时 10 个工具照常注册', reg.size === 10, `size=${reg.size}`)
+  ok('git:false 时 11 个工具照常注册', reg.size === 11, `size=${reg.size}`)
 
   const before = gitOut(['-C', kbG, 'rev-list', '--count', 'HEAD'])
   const wr = await reg.get('kb_write').execute({ target: 'doc/a.md', content: page('v2'), mode: 'replace' }, execG)
@@ -3075,6 +3075,163 @@ section('tscl 定义与双语法')
   ok('命令行 diag 也走 withNotice（吃 advice.limit）', /withNotice\(/.test(cliSrc) && !/advice\.unshift\(notice\)/.test(cliSrc), '')
 
   fs.rmSync(tmpH, { recursive: true, force: true })
+}
+
+// ── 22. 隐藏节点（1.6.0）：三种载体 / 继承 / 目录与检索过滤 / 按 TID 直读 / 写入设卡 ──
+{
+  section('隐藏节点（1.6.0）')
+  const tmpHide = path.join(root, '.tmp-hide')
+  fs.rmSync(tmpHide, { recursive: true, force: true })
+  const kbH = path.join(tmpHide, '.nodekb')
+  fs.mkdirSync(path.join(kbH, 'doc'), { recursive: true })
+  fs.mkdirSync(path.join(kbH, 'todo', '.hidden'), { recursive: true })
+  fs.writeFileSync(path.join(kbH, 'doc/a.md'), '# 甲\n\n## 已归档 {hidden}\n\n旧内容。\n\n## 现行\n\n新内容。\n', 'utf8')
+  fs.writeFileSync(
+    path.join(kbH, 'doc/b.md'),
+    '# 乙\n\n<node name="facts" hidden="true">\n\n隐式值\n\n<node name="inner">\n\n继承来的\n\n</node>\n\n<tscl id="fact:在归档里">9</tscl>\n\n</node>\n\n<node name="shown">\n\n可见\n\n</node>\n',
+    'utf8',
+  )
+  fs.writeFileSync(path.join(kbH, 'todo', '.hidden', '001-old.md'), '# 旧待办\n\n已归档。\n', 'utf8')
+
+  const { parse_library } = await import(url(path.join(root, 'lib/engine/mdlib.js')))
+  const { cmdRead, cmdSearch } = await import(url(path.join(root, 'lib/engine/commands.js')))
+  const { diag } = await import(url(path.join(root, 'lib/engine/diag.js')))
+  const { collectDefs } = await import(url(path.join(root, 'lib/engine/defs.js')))
+  const { writeInto } = await import(url(path.join(root, 'lib/engine/write.js')))
+
+  const nodesH = parse_library(kbH, [])
+  ok('`.hidden/` 里的文件 TID 与原地一致（todo:001-old）', nodesH.has('todo:001-old'), [...nodesH.keys()].join(','))
+  ok('`.hidden/` 不建文件夹节点、不报重复 TID', !nodesH.has('todo:.hidden') && nodesH.get('todo').kind === 'folder', '')
+  ok('段节点 `## 标题 {hidden}` 生效且后缀不进标题', nodesH.get('doc:a:1').hidden && nodesH.get('doc:a:1').title === '已归档', JSON.stringify(nodesH.get('doc:a:1') || {}).slice(0, 120))
+  ok('<node hidden="true"> 生效', nodesH.get('facts').hidden === true && nodesH.get('shown').hidden === false, '')
+  const inner = nodesH.get('inner')
+  ok('隐藏会沿父链继承（子节点没写 hidden 也隐藏）', !!inner && inner.hidden === true && inner.hidden_self === false, JSON.stringify(inner || {}).slice(0, 120))
+  ok('.hidden/ 里的文件整支标记隐藏', nodesH.get('todo:001-old').hidden === true, '')
+
+  const tocH = cmdRead(nodesH, 'root', { toc: true }).text
+  ok('目录默认不陈列隐藏节点、也不留「x 个隐藏」占位', !/已归档/.test(tocH) && !/001-old/.test(tocH) && !/· 隐藏/.test(tocH) && !/隐藏 \d+/.test(tocH), tocH.slice(0, 200))
+  const tocHid = cmdRead(nodesH, 'root', { toc: true, includeHidden: true }).text
+  const tocHidA = cmdRead(nodesH, 'doc:a', { toc: true, includeHidden: true }).text
+  ok(
+    '--hidden 时列出隐藏节点并在行尾标「· 隐藏」',
+    /001-old · .*· 隐藏/.test(tocHid) && /已归档 · .*· 隐藏/.test(tocHidA),
+    tocHid.slice(0, 200),
+  )
+
+  const readHid = cmdRead(nodesH, 'todo:001-old', {})
+  ok('按 TID 仍能直读隐藏节点（这就是「特定方式」）', readHid.code === 0 && /已归档。/.test(readHid.text), readHid.text.slice(0, 120))
+  ok('直读隐藏节点时给一行脚注说明它平时不出现', /标记为隐藏/.test(readHid.text) && readHid.hidden === true, readHid.text.slice(-120))
+  ok('带 includeHidden 读时不加脚注', !/标记为隐藏/.test(cmdRead(nodesH, 'todo:001-old', { includeHidden: true }).text), '')
+
+  const sDef = cmdSearch(nodesH, '已归档')
+  ok('检索默认不命中隐藏节点', sDef.result.hits.length === 0, JSON.stringify(sDef.result.hits.map((h) => h.tid)))
+  const sHid = cmdSearch(nodesH, '已归档', { includeHidden: true })
+  ok('检索加 includeHidden 才把归档算进来并标注', sHid.result.hits.length > 0 && sHid.result.hits.every((h) => h.hidden === true), JSON.stringify(sHid.result.hits.map((h) => h.tid)))
+
+  const { defs: defsH, problems: probH } = collectDefs(nodesH)
+  const repH = diag(nodesH, { problems: probH, libRoot: kbH, defs: defsH }).report
+  ok('diag 摘要报 hidden 计数', repH.hidden_count === 4, String(repH.hidden_count))
+  ok('diag 不豁免隐藏节点里的问题（tscl 定义写在归档里 → error）', repH.errors.some((e) => /定义写在隐藏节点里/.test(e)), repH.errors.join(' | ').slice(0, 200))
+
+  let blocked = ''
+  try {
+    writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'facts', content: '试图改归档', mode: 'node' })
+  } catch (e) {
+    blocked = String(e.message || e)
+  }
+  ok('写归档节点默认被拒并提示 allow_hidden', /归档（隐藏）节点/.test(blocked) && /allow_hidden/.test(blocked), blocked.slice(0, 160))
+  const okWrite = writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'facts', content: '确认改', mode: 'node', allowHidden: true })
+  ok('显式 allowHidden 才写得进去', !!okWrite && fs.readFileSync(path.join(kbH, 'doc/b.md'), 'utf8').includes('确认改'), JSON.stringify(okWrite).slice(0, 120))
+
+  const newHidden = writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'todo/.hidden/002-x.md', content: '# 新归档\n\n新。\n', mode: 'create' })
+  ok('`.hidden/` 是写路径的合法例外（可以直接写归档文件）', !!newHidden && fs.existsSync(path.join(kbH, 'todo', '.hidden', '002-x.md')), JSON.stringify(newHidden).slice(0, 120))
+  let dotRejected = ''
+  try {
+    writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'todo/.draft/x.md', content: '# x\n\nx\n', mode: 'create' })
+  } catch (e) {
+    dotRejected = String(e.message || e)
+  }
+  ok('其它点开头目录仍然拒写', /点开头的目录\/文件/.test(dotRejected), dotRejected.slice(0, 160))
+
+  fs.rmSync(tmpHide, { recursive: true, force: true })
+}
+
+// ── 23. kb_hide：三种载体的归档与恢复 ─────────────────────────────────────
+{
+  section('kb_hide（归档 / 恢复一个入口）')
+  const tmpU = path.join(root, '.tmp-unhide')
+  fs.rmSync(tmpU, { recursive: true, force: true })
+  const kbU = path.join(tmpU, '.nodekb')
+  fs.mkdirSync(path.join(kbU, 'doc'), { recursive: true })
+  fs.mkdirSync(path.join(kbU, 'todo'), { recursive: true })
+  fs.writeFileSync(path.join(kbU, 'doc/a.md'), '# 甲\n\n## 现行\n\n正文。\n\n## 另一节\n\n内容。\n', 'utf8')
+  fs.writeFileSync(path.join(kbU, 'doc/b.md'), '# 乙\n\n<node name="shown">\n\n可见\n\n</node>\n', 'utf8')
+  fs.writeFileSync(path.join(kbU, 'todo/001.md'), '# 待办\n\n做完。\n', 'utf8')
+
+  const { setHidden } = await import(url(path.join(root, 'lib/engine/hide.js')))
+  const openU = () => parse_library(kbU, [])
+  const libU = () => ({ nodekb: kbU, nodes: openU() })
+
+  const hSec = setHidden(libU(), 'doc:a:1', true)
+  ok('归档段节点：标题末尾加 {hidden}', hSec.kind === 'section' && fs.readFileSync(path.join(kbU, 'doc/a.md'), 'utf8').includes('## 现行 {hidden}'), JSON.stringify(hSec))
+  ok('归档段节点后重解析：TID 不变且隐藏', openU().get('doc:a:1').hidden === true && openU().get('doc:a:1').title === '现行', '')
+  const uSec = setHidden(libU(), 'doc:a:1', false)
+  ok('恢复段节点：去掉 {hidden} 且重新可见', uSec.kind === 'section' && openU().get('doc:a:1').hidden === false, JSON.stringify(uSec))
+
+  const hNode = setHidden(libU(), 'shown', true)
+  ok('归档 <node>：开标签加 hidden="true"', hNode.kind === 'node' && /<node name="shown" hidden="true">/.test(fs.readFileSync(path.join(kbU, 'doc/b.md'), 'utf8')), JSON.stringify(hNode))
+  ok('归档 <node> 后重解析：隐藏生效', openU().get('shown').hidden === true, '')
+  const uNode = setHidden(libU(), 'shown', false)
+  ok('恢复 <node>：去掉 hidden 属性', uNode.kind === 'node' && !/hidden/.test(fs.readFileSync(path.join(kbU, 'doc/b.md'), 'utf8')), JSON.stringify(uNode))
+
+  const hFile = setHidden(libU(), 'todo:001', true)
+  ok('归档文件：整份移进同目录 .hidden/ 并报 moved', !!hFile.moved && fs.existsSync(path.join(kbU, 'todo', '.hidden', '001.md')) && !fs.existsSync(path.join(kbU, 'todo/001.md')), JSON.stringify(hFile))
+  ok('归档文件后：TID 不变、整支隐藏', openU().get('todo:001').hidden === true, '')
+  const uFile = setHidden(libU(), 'todo:001', false)
+  ok('恢复文件：移回上级目录', fs.existsSync(path.join(kbU, 'todo/001.md')) && !fs.existsSync(path.join(kbU, 'todo', '.hidden', '001.md')), JSON.stringify(uFile))
+  ok('恢复文件后：重新可见', openU().get('todo:001').hidden === false, '')
+
+  const errOf = (fn) => {
+    try {
+      fn()
+      return ''
+    } catch (e) {
+      return String(e.message || e)
+    }
+  }
+  setHidden(libU(), 'doc:a:2', true)
+  const again = errOf(() => setHidden(libU(), 'doc:a:2', true))
+  ok('重复归档给提示（已经隐藏）', /已经是隐藏节点|已经是隐藏段/.test(again), again.slice(0, 120))
+  const folder = errOf(() => setHidden(libU(), 'doc', true))
+  ok('文件夹节点不能归档，提示归档里面的东西', /文件夹节点/.test(folder) && /\.hidden\//.test(folder), folder.slice(0, 160))
+  const noop = errOf(() => setHidden(libU(), 'shown', false))
+  ok('本来不隐藏的节点恢复时报错', /本来就不是隐藏节点/.test(noop), noop.slice(0, 120))
+  const bad = errOf(() => setHidden(libU(), 'nope:missing', true))
+  ok('不存在的 TID 给可操作提示', /库里没有节点/.test(bad) && /mode=toc/.test(bad), bad.slice(0, 120))
+
+  // 工具入口：归档与恢复同属 kb_hide，方向由 target / unhide 决定
+  const { buildTools } = await import(url(path.join(root, 'lib/host/tools.js')))
+  const regH = new Map()
+  const ctxH = {
+    tools: { register: (t) => { regH.set(t.name, t); return () => {} } },
+    webServer: { register: () => () => {} },
+    get: () => null,
+  }
+  buildTools(ctxH, { git: false })
+  const execH = { agent: { id: 's-hide' } }
+  const hideTool = regH.get('kb_hide')
+  ok('归档与恢复合并成一个 kb_hide 工具', !!hideTool && !regH.has('kb_unhide'), [...regH.keys()].filter((n) => n.startsWith('kb_hide')).join(','))
+  fs.writeFileSync(path.join(kbU, 'doc/c.md'), '# 丙\n\n## 归档我\n\n内容。\n', 'utf8')
+  const hr = await hideTool.execute({ target: 'doc:c:1', kb: kbU }, execH)
+  ok('kb_hide target 归档段节点', /已归档/.test(hr.text) && openU().get('doc:c:1').hidden === true, hr.text.split('\n')[0])
+  const ur = await hideTool.execute({ unhide: 'doc:c:1', kb: kbU }, execH)
+  ok('kb_hide unhide 恢复段节点', /已恢复/.test(ur.text) && openU().get('doc:c:1').hidden === false, ur.text.split('\n')[0])
+  const bothErr = await hideTool.execute({ target: 'doc:c:1', unhide: 'doc:c:1', kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
+  ok('target 与 unhide 同时给报错', /只能给一个/.test(bothErr), bothErr.slice(0, 120))
+  const noneErr = await hideTool.execute({ kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
+  ok('两个都不给报错', /两个都没给/.test(noneErr), noneErr.slice(0, 120))
+
+  fs.rmSync(tmpU, { recursive: true, force: true })
 }
 
 // ── 汇总 ──────────────────────────────────────────────────────────────────
