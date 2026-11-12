@@ -3285,7 +3285,7 @@ section('tscl 定义与双语法')
   const bothErr = await hideTool.execute({ target: 'doc:d:01', unhide: 'doc:d:01', kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
   ok('target 与 unhide 同时给报错', /只能给一个/.test(bothErr), bothErr.slice(0, 120))
   const noneErr = await hideTool.execute({ kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
-  ok('两个都不给报错', /两个都没给/.test(noneErr), noneErr.slice(0, 120))
+  ok('两个都不给报错', /没有参数/.test(noneErr), noneErr.slice(0, 120))
 
   // 特殊情况一：父节点带子节点——整支搬，不能把子块留在原文里
   const fPath = path.join(kbU, 'doc/f.md')
