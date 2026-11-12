@@ -3287,6 +3287,56 @@ section('tscl 定义与双语法')
   const noneErr = await hideTool.execute({ kb: kbU }, execH).then(() => '', (e) => String(e.message || e))
   ok('两个都不给报错', /两个都没给/.test(noneErr), noneErr.slice(0, 120))
 
+  // 特殊情况一：父节点带子节点——整支搬，不能把子块留在原文里
+  const fPath = path.join(kbU, 'doc/f.md')
+  const fBody = '# 己\n\n## 10 父段\n\n父段正文。\n\n<node name="kidF" parent="doc:f:10">\n\n子正文。\n\n</node>\n\n## 11 收尾\n\n尾。\n'
+  fs.writeFileSync(fPath, fBody, 'utf8')
+  const hSub = setHidden(libU(), 'doc:f:10', true)
+  ok(
+    '带子节点的父段：子块随父整支进归档文档',
+    !fs.readFileSync(fPath, 'utf8').includes('kidF') &&
+      !fs.readFileSync(fPath, 'utf8').includes('</node>') &&
+      (allHidden().match(/<\/node>/g) || []).length >= 2,
+    JSON.stringify(hSub),
+  )
+  ok('带子节点的父段：子节点继承隐藏、TID 不变', openU().get('kidF')?.hidden === true && openU().get('kidF')?.parent_tid === 'doc:f:10', '')
+  const uSub = setHidden(libU(), 'doc:f:10', false)
+  ok(
+    '带子节点的父段恢复：父子都回原位、原文逐字复原',
+    fs.readFileSync(fPath, 'utf8').trim() === fBody.trim() && openU().get('kidF')?.hidden === false,
+    JSON.stringify(uSub),
+  )
+
+  // 特殊情况二：单条正文本身就超上限——单独成文、不硬拆，回执要说清楚
+  const gPath = path.join(kbU, 'doc/g.md')
+  fs.writeFileSync(gPath, `# 庚\n\n<node name="huge">\n\n${'长'.repeat(300)}\n\n</node>\n`, 'utf8')
+  const hBig = setHidden(libU(), 'huge', true)
+  ok(
+    '单条超上限：仍然归档成功，返回 oversize 说明',
+    hBig.oversize && hBig.oversize.bytes > hBig.oversize.limit && hBig.created === true,
+    JSON.stringify(hBig.oversize),
+  )
+  ok('单条超上限：正文整条落进归档文档', allHidden().includes('长'.repeat(300)) && !fs.readFileSync(gPath, 'utf8').includes('长'.repeat(10)), '')
+  setHidden(libU(), 'huge', false)
+
+  // 特殊情况三：未编号段改名后，子节点里写死的 parent 要往返改对，恢复位置也要守住
+  const kPath = path.join(kbU, 'doc/k.md')
+  fs.writeFileSync(kPath, '# 辛\n\n## 归档我\n\n正文。\n\n<node name="kidK" parent="doc:k:1">\n\n子。\n\n</node>\n\n## 尾巴\n\n尾。\n', 'utf8')
+  const hRen = setHidden(libU(), 'doc:k:1', true)
+  ok(
+    '未编号段改名：子节点的 parent 跟着换成归档 TID',
+    hRen.renamed && hRen.renamed.to === 'doc:k:archived-1' && allHidden().includes('parent="doc:k:archived-1"'),
+    JSON.stringify(hRen.renamed),
+  )
+  ok('未编号段改名：子节点随父隐藏', openU().get('kidK')?.hidden === true, '')
+  setHidden(libU(), 'doc:k:archived-1', false)
+  ok(
+    '未编号段恢复：插回原地、子节点 parent 改回实际 TID',
+    fs.readFileSync(kPath, 'utf8').indexOf('## 归档我') < fs.readFileSync(kPath, 'utf8').indexOf('## 尾巴') &&
+      openU().get('kidK')?.parent_tid === 'doc:k:1',
+    fs.readFileSync(kPath, 'utf8'),
+  )
+
   fs.rmSync(tmpU, { recursive: true, force: true })
 }
 

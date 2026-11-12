@@ -41,7 +41,7 @@
 - **按 TID 永远读得到**：`kb_read target=todo:001-old` 照常回正文，末尾多一行「此节点标记为隐藏」的脚注。要连目录里一起看：`kb_read mode=toc include_hidden=true`（命令行 `--hidden`）。
 - **诊断不豁免**：`kb_diag` 照常全量检查，摘要多一个 `hidden: N`；`tscl` 定义写在隐藏支里直接报 **error**（看不见的值却会改全库渲染，必须拦）。
 - **写入设卡**：写归档节点要显式 `allow_hidden=true`（命令行 `--allow-hidden`），否则拒写；`.hidden/` 是写路径里唯一合法的点开头目录。
-- **首选 `kb_hide` 动手**：它把正文整段搬进同目录 `.hidden/`（放得下就追加进现有归档文档，超 `limits.bytes` 才新建），外面从原位摘掉——TID 不变（未编号段会与后移的段撞 TID，改用 `<文件TID>:archived-N`）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=TID` 按锚点插回原处。
+- **首选 `kb_hide` 动手**：它把正文整段搬进同目录 `.hidden/`（放得下就追加进现有归档文档，超 `limits.bytes` 才新建），外面从原位摘掉——TID 不变（未编号段会与后移的段撞 TID，改用 `<文件TID>:archived-N`，子节点里写死的 `parent` 跟着改、恢复时再改回）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=TID` 按锚点插回原处。带子节点的父节点**整支搬**；单条正文自己就超上限时单独成文，回执会点明并预告 `kb_diag` 的体积 warning。
 - 手写 `{hidden}` / `hidden="true"` 仍然有效，但那是**原地标记**：文件不动，只是默认不陈列。要让内容真的搬进 `.hidden/`，用 `kb_hide` 而不是手写。
 - 判断标准：**「三个月后还需要按 TID 找回」→ 归档；彻底不要了 → 删文件**（删了就只剩 git 历史，别指望人还找得到）。
 

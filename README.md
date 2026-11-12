@@ -269,7 +269,7 @@ nodekb vcs log --kb F:/proj --count 5
 
 隐藏节点（归档，1.6.0）：三种载体——`<node hidden="true">`、`## 标题 {hidden}`、文件放进同目录的 `.hidden/`；**父隐藏则整支不陈列**。默认不进 `toc`、检索与图，按 TID 直读**永远可以**（末尾多一行脚注）；`include_hidden: true` / `nodekb --hidden` 才连目录一起看。`kb_diag` 不豁免检查，摘要多 `hidden: N`；`tscl` 定义写在隐藏支里直接报 **error**；写归档节点要 `allow_hidden: true`。
 
-`kb_hide` 归档时把正文整段搬进同目录 `.hidden/` 的归档文档（按 `limits.bytes` 打包：放得下就追加进现有文档，放不下才新建），节点在外面从原位摘掉——**TID 不变**（未编号的段会与后移的段撞 TID，改用 `<文件TID>:archived-N`）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=` 恢复时按锚点插回原处。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
+`kb_hide` 归档时把正文整段搬进同目录 `.hidden/` 的归档文档（按 `limits.bytes` 打包：放得下就追加进现有文档，放不下才新建），节点在外面从原位摘掉——**TID 不变**（未编号的段会与后移的段撞 TID，改用 `<文件TID>:archived-N`）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=` 恢复时按锚点插回原处。带子节点的父节点**整支搬**（子块连同自己的 `</node>` 一起进 wrapper，恢复时父子一起回原位）；单条正文自己就超上限时单独成文、不硬拆，回执会点明并预告 `kb_diag` 的体积 warning。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
 
 代码区（``` / ~~~ 围栏与 `行内代码`）里的 `[[…]]`、`<node>`、`<tscl>` 都当**示例**：不解析、不计引用、不算定义、也不跟着改名（闭围栏要同字符且不短于开围栏）。写文档时不必再改全角括号。
 
