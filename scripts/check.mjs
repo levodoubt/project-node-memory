@@ -3143,8 +3143,15 @@ section('tscl 定义与双语法')
   const okWrite = writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'facts', content: '确认改', mode: 'node', allowHidden: true })
   ok('显式 allowHidden 才写得进去', !!okWrite && fs.readFileSync(path.join(kbH, 'doc/b.md'), 'utf8').includes('确认改'), JSON.stringify(okWrite).slice(0, 120))
 
-  const newHidden = writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'todo/.hidden/002-x.md', content: '# 新归档\n\n新。\n', mode: 'create' })
-  ok('`.hidden/` 是写路径的合法例外（可以直接写归档文件）', !!newHidden && fs.existsSync(path.join(kbH, 'todo', '.hidden', '002-x.md')), JSON.stringify(newHidden).slice(0, 120))
+  let hiddenPathBlocked = ''
+  try {
+    writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'todo/.hidden/002-x.md', content: '# 新归档\n\n新。\n', mode: 'create' })
+  } catch (e) {
+    hiddenPathBlocked = String(e.message || e)
+  }
+  ok('按路径写进 `.hidden/` 也默认拒绝（1.6.1 补的守卫）', /在归档目录 \.hidden\/ 里/.test(hiddenPathBlocked) && /allow_hidden/.test(hiddenPathBlocked), hiddenPathBlocked.slice(0, 160))
+  const newHidden = writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'todo/.hidden/002-x.md', content: '# 新归档\n\n新。\n', mode: 'create', allowHidden: true })
+  ok('显式 allowHidden 才能写进归档目录', !!newHidden && fs.existsSync(path.join(kbH, 'todo', '.hidden', '002-x.md')), JSON.stringify(newHidden).slice(0, 120))
   let dotRejected = ''
   try {
     writeInto({ nodekb: kbH, nodes: nodesH, defs: defsH }, { target: 'todo/.draft/x.md', content: '# x\n\nx\n', mode: 'create' })
@@ -3258,8 +3265,23 @@ section('tscl 定义与双语法')
   const again = errOf(() => setHidden(libU(), 'doc:a:09', true))
   ok('重复归档给提示（已经隐藏）', /已经是隐藏节点|已经是隐藏段/.test(again), again.slice(0, 120))
   setHidden(libU(), 'doc:a:09', false)
-  const folder = errOf(() => setHidden(libU(), 'doc', true))
-  ok('文件夹节点不能归档，提示归档里面的东西', /文件夹节点/.test(folder) && /\.hidden\//.test(folder), folder.slice(0, 160))
+  const folder = setHidden(libU(), 'doc', true)
+  ok(
+    '文件夹归档：整目录搬进同目录 .hidden/、返回 folder 与 moved',
+    folder.kind === 'folder' && folder.moved && fs.existsSync(path.join(kbU, '.hidden', 'doc', 'a.md')) && !fs.existsSync(path.join(kbU, 'doc', 'a.md')),
+    JSON.stringify(folder),
+  )
+  ok(
+    '文件夹归档后：目录节点与后代整支隐藏、TID 不变',
+    openU().get('doc')?.hidden === true && openU().get('doc:a:09')?.hidden === true && openU().has('doc:b'),
+    '',
+  )
+  const folderBack = setHidden(libU(), 'doc', false)
+  ok(
+    '文件夹恢复：整目录搬回、子文件重新可见',
+    fs.existsSync(path.join(kbU, 'doc', 'a.md')) && !fs.existsSync(path.join(kbU, '.hidden', 'doc')) && openU().get('doc')?.hidden === false && openU().get('doc:a:09')?.hidden === false,
+    JSON.stringify(folderBack),
+  )
   const noop = errOf(() => setHidden(libU(), 'shown', false))
   ok('本来不隐藏的节点恢复时报错', /本来就不是隐藏节点/.test(noop), noop.slice(0, 120))
   const bad = errOf(() => setHidden(libU(), 'nope:missing', true))
@@ -3338,6 +3360,110 @@ section('tscl 定义与双语法')
   )
 
   fs.rmSync(tmpU, { recursive: true, force: true })
+}
+
+// ── 24. 文件夹级归档（1.6.1）：整目录搬进 .hidden/<目录名>/ ────────────────
+{
+  section('文件夹级归档（整目录搬）')
+  const tmpF = path.join(root, '.tmp-foldarch')
+  fs.rmSync(tmpF, { recursive: true, force: true })
+  const kbF = path.join(tmpF, '.nodekb')
+  const subDir = path.join(kbF, 'handover', 'sub')
+  fs.mkdirSync(path.join(subDir, 'plans', '2025'), { recursive: true })
+  fs.mkdirSync(path.join(subDir, '.hidden'), { recursive: true })
+  fs.writeFileSync(path.join(kbF, 'handover', 'README.md'), '# 交接\n\n导航。\n', 'utf8')
+  fs.writeFileSync(path.join(subDir, '00-main.md'), '# 主\n\n甲。\n', 'utf8')
+  fs.writeFileSync(path.join(subDir, '.hidden', 'old.md'), '# 旧\n\n乙。\n', 'utf8')
+  fs.writeFileSync(path.join(subDir, 'plans', '2025', 'x.md'), '# X\n\n丙。\n', 'utf8')
+
+  const { setHidden: hideF } = await import(url(path.join(root, 'lib/engine/hide.js')))
+  const { cmdRead: readF } = await import(url(path.join(root, 'lib/engine/commands.js')))
+  const openF = () => parse_library(kbF, [])
+  const libFT = () => ({ nodekb: kbF, nodes: openF() })
+  const tidsF = () => [...openF().keys()].sort().join(',')
+  const errF = (fn) => {
+    try {
+      fn()
+      return ''
+    } catch (e) {
+      return String(e.message || e)
+    }
+  }
+
+  const before = tidsF()
+  const archivedF = hideF(libFT(), 'handover:sub', true)
+  ok(
+    '文件夹归档：整目录搬进 handover/.hidden/sub，深子树一起搬',
+    archivedF.kind === 'folder' && !!archivedF.moved && fs.existsSync(path.join(kbF, 'handover', '.hidden', 'sub', 'plans', '2025', 'x.md')) && !fs.existsSync(subDir),
+    JSON.stringify(archivedF),
+  )
+  ok('文件夹归档：TID 集合逐字不变（含内部 .hidden 里的文件）', tidsF() === before && openF().has('handover:sub:old'), before)
+  ok(
+    '文件夹归档：目录节点、后代、内部目录全标隐藏，目录节点记物理位置',
+    openF().get('handover:sub')?.hidden === true &&
+      openF().get('handover:sub:plans:2025:x')?.hidden === true &&
+      openF().get('handover:sub:old')?.hidden_self === true &&
+      path.normalize(openF().get('handover:sub')?.dir || '') === path.normalize(path.join(kbF, 'handover', '.hidden', 'sub')),
+    String(openF().get('handover:sub')?.dir),
+  )
+  const tocF = readF(openF(), 'root', { toc: true }).text
+  ok('文件夹归档：目录默认不陈列，父目录与兄弟照旧可见', !tocF.includes('handover:sub') && tocF.includes('handover:readme') && tocF.includes('  - handover') && openF().get('handover')?.hidden === false, tocF)
+  ok('归档里的内层目录：单独恢复被拒（先恢复外层）', /在归档目录内部/.test(errF(() => hideF(libFT(), 'handover:sub:plans', false))), '')
+  ok('归档里的内层目录：再归档被拒（已在归档里）', /已经属于归档内容/.test(errF(() => hideF(libFT(), 'handover:sub:plans', true))), '')
+  ok(
+    '按目录路径也能当 target（恢复）',
+    (() => {
+      const r = hideF(libFT(), 'handover/.hidden/sub', false)
+      return r.kind === 'folder' && fs.existsSync(path.join(subDir, 'plans', '2025', 'x.md'))
+    })(),
+    '',
+  )
+  ok(
+    '文件夹恢复：目录回原位、内部 .hidden 原样保留、内部文件仍是文件级归档',
+    openF().get('handover:sub')?.hidden === false && openF().get('handover:sub:old')?.hidden === true && fs.existsSync(path.join(subDir, '.hidden', 'old.md')),
+    '',
+  )
+
+  // 原路径恢复：归档后 unhide 传 handover/sub（直觉路径）也要认
+  hideF(libFT(), 'handover:sub', true)
+  ok(
+    '按原路径也能恢复（不要求写成 .hidden/ 里的位置）',
+    (() => {
+      const r = hideF(libFT(), 'handover/sub', false)
+      return r.kind === 'folder' && fs.existsSync(path.join(subDir, '00-main.md'))
+    })(),
+    '',
+  )
+
+  const nestedF = hideF(libFT(), 'handover:sub:plans:2025', true)
+  ok(
+    '任意层级：嵌套目录归档进自己的父目录 .hidden/，父目录不隐藏',
+    nestedF.kind === 'folder' &&
+      fs.existsSync(path.join(subDir, 'plans', '.hidden', '2025', 'x.md')) &&
+      openF().get('handover:sub:plans')?.hidden === false &&
+      openF().has('handover:sub:plans:2025:x'),
+    JSON.stringify(nestedF),
+  )
+  hideF(libFT(), 'handover:sub:plans:2025', false)
+
+  // 嵌套归档：先归档 2025 再归档 plans，内层被套两层 .hidden —— 单独恢复必须被拒
+  hideF(libFT(), 'handover:sub:plans:2025', true)
+  hideF(libFT(), 'handover:sub:plans', true)
+  ok(
+    '嵌套两层 .hidden：内层单独恢复被拒（先恢复外层）',
+    /在归档目录内部/.test(errF(() => hideF(libFT(), 'handover:sub:plans:2025', false))),
+    '',
+  )
+  hideF(libFT(), 'handover:sub:plans', false)
+  hideF(libFT(), 'handover:sub:plans:2025', false)
+
+  fs.mkdirSync(path.join(kbF, 'handover', '.hidden'), { recursive: true })
+  fs.writeFileSync(path.join(kbF, 'handover', '.hidden', 'sub'), '占位', 'utf8')
+  ok('目标已有同名 -> 拒绝覆盖', /同名目录/.test(errF(() => hideF(libFT(), 'handover:sub', true))), '')
+
+  ok('库根节点不能归档', /库根节点/.test(errF(() => hideF(libFT(), 'root', true))), '')
+
+  fs.rmSync(tmpF, { recursive: true, force: true })
 }
 
 // ── 汇总 ──────────────────────────────────────────────────────────────────

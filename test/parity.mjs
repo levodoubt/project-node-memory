@@ -16,6 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parse_library } from '../lib/engine/mdlib.js'
 import { cmdRead, cmdSearch, cmdDiag } from '../lib/engine/commands.js'
+import { setHidden } from '../lib/engine/hide.js'
 
 const PY = process.env.NODEKB_PYTHON || 'python'
 const PY_SRC = process.env.NODEKB_PY_SRC || path.join(import.meta.dirname, '..', '..', 'nodekb')
@@ -194,7 +195,99 @@ for (const [name, q] of [
   check('隐藏：diag errors 一致', dPy.errors, dJs.errors)
 }
 
-if (fails.length === 0) {  fs.writeFileSync(path.join(import.meta.dirname, '.parity-fails.txt'), 'ALL OK\n')
+// 目录级归档（1.6.1）：整目录搬进 `.hidden/<目录名>/`。两侧必须看到同一套 TID、
+// 同一份目录；并且 JS 归的档 Python 要认，Python 归的档 JS 也要认（落盘格式互通用）。
+{
+  const mkFold = (name) => {
+    const dir = path.join(WORK, name)
+    fs.cpSync(FIXTURE, dir, { recursive: true })
+    const kb = path.join(dir, '.nodekb')
+    const sub = path.join(kb, 'handover', 'sub')
+    fs.mkdirSync(path.join(sub, '.hidden'), { recursive: true })
+    fs.mkdirSync(path.join(sub, 'plans', '2025'), { recursive: true })
+    fs.writeFileSync(path.join(kb, 'handover', 'README.md'), '# 交接\n\n导航。\n', 'utf8')
+    fs.writeFileSync(path.join(sub, '00-main.md'), '# 主\n\n甲。\n', 'utf8')
+    fs.writeFileSync(path.join(sub, '.hidden', 'old.md'), '# 旧\n\n乙。\n', 'utf8')
+    fs.writeFileSync(path.join(sub, 'plans', '2025', 'x.md'), '# X\n\n丙。\n', 'utf8')
+    return { dir, kb }
+  }
+  // 用 Python API 跑一段操作（沙箱里不能用管道抓子进程输出，所以脚本只看退出码）
+  const pyOp = (code, args) => {
+    const f = path.join(WORK, '_op.py')
+    fs.writeFileSync(f, code, 'utf8')
+    const r = spawnSync(PY, [f, ...args], {
+      env: { ...process.env, PYTHONPATH: PY_SRC, PYTHONIOENCODING: 'utf-8' },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    })
+    if (r.status !== 0) throw new Error(`python 操作失败（退出码 ${r.status}）:\n${code}`)
+  }
+  const OP = `
+import sys
+from kb import mdlib, hide
+kb = sys.argv[1]
+kind = sys.argv[2]
+target = sys.argv[3] if len(sys.argv) > 3 else 'handover:sub'
+res = hide.set_hidden(kb, mdlib.parse_library(kb), target, kind == 'hide')
+assert res['kind'] == 'folder', res
+`
+
+  const A = mkFold('folder-lib')
+  const nodesA = parse_library(A.kb, [])
+  check('目录归档：归档前 toc 两侧同构', py(['read', 'root', '--toc'], A.dir).replace(/\s+$/, ''),
+    cmdRead(nodesA, 'root', { toc: true }).text)
+
+  // JS 归的档，Python 读出来必须同构
+  const resA = setHidden({ nodekb: A.kb, nodes: nodesA }, 'handover:sub', true)
+  check('目录归档：JS 侧返回 folder', 'folder', resA.kind)
+  const nodesA2 = parse_library(A.kb, [])
+  check('目录归档：JS 归档后 toc 两侧同构', py(['read', 'root', '--toc'], A.dir).replace(/\s+$/, ''),
+    cmdRead(nodesA2, 'root', { toc: true }).text)
+  check('目录归档：JS 归档后 toc --hidden 两侧同构', py(['read', 'root', '--toc', '--hidden'], A.dir).replace(/\s+$/, ''),
+    cmdRead(nodesA2, 'root', { toc: true, includeHidden: true }).text)
+  check('目录归档：归档里的文件级归档按 TID 直读同文', py(['read', 'handover:sub:old'], A.dir).trim(),
+    cmdRead(nodesA2, 'handover:sub:old', {}).text.trim())
+  const dPyA = JSON.parse(py(['diag'], A.dir))
+  check('目录归档：JS 归档后 diag hidden_count 一致', dPyA.hidden_count, cmdDiag(nodesA2, {}).report.hidden_count)
+  check('目录归档：JS 归档后 diag errors 一致', dPyA.errors, cmdDiag(nodesA2, {}).report.errors)
+
+  // Python 归的档，JS 读出来必须同构；再让 Python 恢复，JS 也要跟上
+  const B = mkFold('folder-lib-py')
+  pyOp(OP, [B.kb, 'hide'])
+  const nodesB = parse_library(B.kb, [])
+  check('目录归档：Python 归档后 toc 两侧同构（--hidden）', py(['read', 'root', '--toc', '--hidden'], B.dir).replace(/\s+$/, ''),
+    cmdRead(nodesB, 'root', { toc: true, includeHidden: true }).text)
+  pyOp(OP, [B.kb, 'show'])
+  const nodesB2 = parse_library(B.kb, [])
+  check('目录归档：Python 恢复后 toc 两侧同构', py(['read', 'root', '--toc'], B.dir).replace(/\s+$/, ''),
+    cmdRead(nodesB2, 'root', { toc: true }).text)
+  check('目录归档：Python 恢复后嵌套 .hidden 仍在', true,
+    fs.existsSync(path.join(B.kb, 'handover', 'sub', '.hidden', 'old.md')))
+
+  // 原路径恢复 + 嵌套两层 .hidden 的拒绝对两侧都成立
+  const C = mkFold('folder-lib-origin')
+  setHidden({ nodekb: C.kb, nodes: parse_library(C.kb, []) }, 'handover:sub', true)
+  pyOp(OP, [C.kb, 'show', 'handover/sub'])  // 原路径（不是 .hidden/ 里的位置）
+  check('目录归档：按原路径恢复后 toc 两侧同构', py(['read', 'root', '--toc'], C.dir).replace(/\s+$/, ''),
+    cmdRead(parse_library(C.kb, []), 'root', { toc: true }).text)
+  pyOp(OP, [C.kb, 'hide', 'handover:sub:plans:2025'])
+  pyOp(OP, [C.kb, 'hide', 'handover:sub:plans'])
+  let jsRejected = false
+  try {
+    setHidden({ nodekb: C.kb, nodes: parse_library(C.kb, []) }, 'handover:sub:plans:2025', false)
+  } catch (e) {
+    jsRejected = /在归档目录内部/.test(String(e.message))
+  }
+  let pyRejected = false
+  try {
+    pyOp(OP, [C.kb, 'show', 'handover:sub:plans:2025'])
+  } catch {
+    pyRejected = true
+  }
+  check('目录归档：嵌套两层 .hidden 内层恢复两侧都拒', true, jsRejected && pyRejected)
+}
+
+if (fails.length === 0) {
+  fs.writeFileSync(path.join(import.meta.dirname, '.parity-fails.txt'), 'ALL OK\n')
   console.log(`parity OK: ${pass}/${pass}`)
 } else {
   const lines = [`parity FAIL: ${pass} ok, ${fails.length} bad`]

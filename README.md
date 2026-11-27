@@ -106,9 +106,9 @@ config:
 | `kb_backlinks`  | 谁引用了它。改 TID / 删节点前先跑                                                                                                                                                                                                                       |
 | `kb_init`       | 建 `.nodekb` 骨架（幂等），默认铺出 `doc/ lessons/ todo/ index/` 与落位约定；`parts` 只要其中几个                                                                                                                                                       |
 | `kb_register`   | 把已有的库登记进**项目自己**的 `kb_registry.json`（不写全局表、不改配置）                                                                                                                                                                               |
-| `kb_write`      | 写库：`append` / `replace` / `create` / `node`（就地改写一个 `<node>` 块或 `##` 段）；写前校验、写后自检、**成功后自动快照**；写归档（隐藏）节点要显式 `allow_hidden: true`                                                              |
+| `kb_write`      | 写库：`append` / `replace` / `create` / `node`（就地改写一个 `<node>` 块或 `##` 段）；写前校验、写后自检、**成功后自动快照**；写归档（隐藏）节点、或按路径写进 `.hidden/`，都要显式 `allow_hidden: true`                                          |
 | `kb_rename`     | 文件改名 + 全库引用一起改写；写前重读，别人刚改的不覆盖                                                                                                                                                                                                 |
-| `kb_hide`       | 归档 / 取消归档一个入口：`target` 归档——正文整段搬进同目录 `.hidden/` 的归档文档（放得下就复用现有文档，超 `limits.bytes` 才新建；TID 不变，未编号的段改用 `<文件TID>:archived-N`），`unhide` 按侧车记录插回原位置                                                                 |
+| `kb_hide`       | 归档 / 取消归档一个入口：`target` 归档——文件整份移进同目录 `.hidden/`；**目录整棵搬进 `.hidden/<目录名>/`**（目录节点在 `.hidden/` 里按原路径补回，TID 与引用都不变）；`##` 段 / `<node>` 的正文搬进 `.hidden/` 的归档文档（放得下就复用，超 `limits.bytes` 才新建；未编号的段改用 `<文件TID>:archived-N`）。`unhide` 收 TID 或路径（文件夹可传原路径或 `.hidden/` 里的位置；段 / `<node>` 按侧车记录插回原位置） |
 | `kb_vcs_status` | 内嵌 git 的最近几条快照 + 未提交改动（`count` 默认 5）；`kb_write` / `kb_rename` 成功后自动快照，`git: false` 可关；git 缺失时只说明，不报错                                                                                                            |
 
 读类工具（`kb_list` / `kb_read` / `kb_search` / `kb_backlinks` / `kb_diag`）都接受 `format: "json"`：直接把算好的结构化字段给出来（`tid/source/lines/chars/hits`，diag 为 `{errors, warnings, advice, exit_code}`），Agent 不用再回头解析散文；`kb_diag` 在 json 模式下不抛异常，成败看 `exit_code`。
@@ -269,7 +269,9 @@ nodekb vcs log --kb F:/proj --count 5
 
 隐藏节点（归档，1.6.0）：三种载体——`<node hidden="true">`、`## 标题 {hidden}`、文件放进同目录的 `.hidden/`；**父隐藏则整支不陈列**。默认不进 `toc`、检索与图，按 TID 直读**永远可以**（末尾多一行脚注）；`include_hidden: true` / `nodekb --hidden` 才连目录一起看。`kb_diag` 不豁免检查，摘要多 `hidden: N`；`tscl` 定义写在隐藏支里直接报 **error**；写归档节点要 `allow_hidden: true`。
 
-`kb_hide` 归档时把正文整段搬进同目录 `.hidden/` 的归档文档（按 `limits.bytes` 打包：放得下就追加进现有文档，放不下才新建），节点在外面从原位摘掉——**TID 不变**（未编号的段会与后移的段撞 TID，改用 `<文件TID>:archived-N`）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=` 恢复时按锚点插回原处。带子节点的父节点**整支搬**（子块连同自己的 `</node>` 一起进 wrapper，恢复时父子一起回原位）；单条正文自己就超上限时单独成文、不硬拆，回执会点明并预告 `kb_diag` 的体积 warning。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
+目录级归档（1.6.1）：`kb_hide` 传**文件夹节点**（TID 或目录路径）就把整个子目录搬进同目录的 `.hidden/<目录名>/`，整棵子树跟着走；解析器在 `.hidden/` 里按原路径补建目录节点（`hidden_self`，物理位置记在节点上），所以 **TID 与父子关系全不变**，`.hidden/` 里再嵌的 `.hidden/` 原样保留（恢复外层时内部文件仍是文件级归档）。任意层级都行（`plans/2025` → `plans/.hidden/2025`）；恢复传原路径（`handover/sub`）或归档后的位置（`handover/.hidden/sub`）都认；目标已有同名目录、库根目录、单独恢复被套在两层的内层目录都拒绝。`kb_hide` 从此不用再一个文件一个文件搬。
+
+`kb_hide` 归档段 / `<node>` 时把正文整段搬进同目录 `.hidden/` 的归档文档（按 `limits.bytes` 打包：放得下就追加进现有文档，放不下才新建），节点在外面从原位摘掉——**TID 不变**（未编号的段会与后移的段撞 TID，改用 `<文件TID>:archived-N`）。原位置记在侧车 `.hidden/.archive.json`，`kb_hide unhide=` 恢复时按锚点插回原处。带子节点的父节点**整支搬**（子块连同自己的 `</node>` 一起进 wrapper，恢复时父子一起回原位）；单条正文自己就超上限时单独成文、不硬拆，回执会点明并预告 `kb_diag` 的体积 warning。用途：`todo` 做完的事、`handover` 过期的档——删掉就只剩 git 历史，人找不回来。
 
 代码区（``` / ~~~ 围栏与 `行内代码`）里的 `[[…]]`、`<node>`、`<tscl>` 都当**示例**：不解析、不计引用、不算定义、也不跟着改名（闭围栏要同字符且不短于开围栏）。写文档时不必再改全角括号。
 
@@ -281,7 +283,7 @@ nodekb vcs log --kb F:/proj --count 5
 
 1. `content` 里的 CRLF 先归一成 LF，落盘再按原文件的换行拼回去——不会写出 `\r\r\n`；`append` 的结尾换行由工具补，`CRLF` 文件里不会混进裸 `LF`。
 2. `content` 里出现 `</node>` 直接拒（它是包在本节点外面的结构，写进正文会把节点提前截断）；`<node>` / `<tscl>` 开标签要求成对（未闭合会吞掉后面的节点/段）。单行的 `<node name="x">正文</node>` 与「行首定义 + 同行后缀」的 `<tscl id="v">1</tscl> 说明` 都是合法写法。整篇 `replace` 不校验成对——那种情况作者说了算。
-3. 路径必须是小写 `.md`，且不能有点开头的目录/文件（`.draft/x.md` 解析器会跳过，等于写了个看不见的文件）——**唯一例外 `.hidden/`**：那是文件级归档的约定目录，里面的文件仍被解析、只标记隐藏。
+3. 路径必须是小写 `.md`，且不能有点开头的目录/文件（`.draft/x.md` 解析器会跳过，等于写了个看不见的文件）——**唯一例外 `.hidden/`**：那是归档的约定目录，里面的文件仍被解析、只标记隐藏；但按路径写进去**也要 `allow_hidden: true`**（1.6.1 补的守卫，否则归档会在没人注意时被改写）。
 4. 回执里的路径统一 `/` 分隔；段写入自动补「标题 / 空行 / 正文 / 空行」，且连写多次不会累积空行。
 
 写进去的坏结构（手改 / git 合并 / `replace` 逃生口）由解析器收尾兜底：未闭合的 `<node>` / `<tscl>` 会让 `kb_diag` 报 **error**（1.5.6 前是 0 error / 0 warning，段节点会悄悄消失）。
