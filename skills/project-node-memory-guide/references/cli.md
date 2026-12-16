@@ -1,25 +1,38 @@
-# 命令行（`nodekb`）
+# DSH `nodekb` 命令行
 
-不在 DSH 里也能用同一套引擎：脚本、CI、别的 agent 平台调 `nodekb` 即可，**不要**再自己写 `kbq.py` / `kb_lint.mjs` / `kb_diag_dir.mjs` 这类包装器（本机五个库各自造过一轮，全部是同一个缺口）。
+本页面向 project-node-memory 随包 CLI。安装后运行 `nodekb …`；在源码目录也可运行 `node bin/nodekb.mjs …`。
 
-| 命令                                   | 作用                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------- |
-| `nodekb list [--all]`                  | 列可用的库（`--all` 连全局登记一起列）                                          |
-| `nodekb read <TID\|定义id>`            | 同 `kb_read`：`--node/--toc/--raw`、`--offset/--limit`、`--find 词`、`--hidden` |
-| `nodekb search <查询>`                 | 同 `kb_search`：`--lines`、`--type`、`--limit`、`--hidden`                      |
-| `nodekb backlinks <TID\|定义id>`       | 同 `kb_backlinks`                                                               |
-| `nodekb diag [--strict]`               | 同 `kb_diag`，退出码 0/2；文本摘要里带 `隐藏 N`                                 |
-| `nodekb write <TID\|相对路径>`         | 同 `kb_write`：`--mode`、`--content/--file/--stdin`、`--allow-hidden`           |
-| `nodekb rename <目标> <新文件名>`      | 同 `kb_rename`，`--dry-run` 只报不动；`--batch 计划.json` 批量改                |
-| `nodekb vcs [status\|log] [--count N]` | 快照历史（只读）                                                                |
+## 命令
 
-- 库定位：`--kb <库名|库目录|任意目录>`；省略时用当前目录的 `.nodekb`。命令行里**显式给路径**就是授权，所以不像工具层那样受工作区白名单限制；按名字找库时才用当前目录的发现结果。
-- **库名与工具层一致**：插件在宿主里启动时把生效配置抄到 `~/.dsh/nodekb/config.json`（只抄 `registries` / `libraries` / `workspace` / `exclude` / `advice`），命令行读它——于是工具层认的 `kb="filmmeasure"`，`nodekb diag --kb filmmeasure` 也认，不必每次手写绝对路径。`NODEKB_CONFIG=<文件>` 可指定另一份；`libraries` 里写技能目录或 `.nodekb` 本身都行。宿主没启动过（没这份文件）时，命令行仍能按当前目录发现库、按路径打开。
-- `--toc` 默认只往下展开两层（`--depth N` 调，`0` = 只列目标节点本身）；目录是定位用的，整支递归在大库上一次就是上千 token。有子节的节点头部会多报一个「整支 N 字符」（自身 + 全部后代）——目录节点自身是 0 字符，靠这个数才知道值不值得点进去。
-- `--find 词` 与 `kb_read find=` 同一个实现：整串没中时按词退让（每个词都要出现、不限顺序），回执写明用了哪几个词。命中给的是**文件行号**，只在当前解析快照内有效，别写进文档。
-- `--diag` 会把 advice 一起算出来（阈值/开关来自配置里的 `advice`），并且与 `kb_diag` 同构：插件升级后第一次运行同样会在 advice 最前面给一条一次性的 `plugin-updated`。
-- 每个读命令都支持 `--json`，字段与工具层 `format: "json"` 一致（`{tid, source, lines, chars, hits, …}` / diag 的 `{errors, warnings, advice, exit_code}`），脚本里直接 `JSON.parse` 判分支。`--out 结果.json` 会按后缀自动当 `--json`，不必再补。
-- Windows 上别用管道接中文 JSON（PowerShell 按 CP936 收 UTF-8 会 `ArgumentException`）：`--out 结果.json` 直接落文件，回执给相对路径与字符数。
-- 退出码：`0` 成功 / `1` 无命中或无变更 / `2` 参数错或自检有 error。
-- 归档（隐藏）节点：读要 `--hidden` 才连目录/整支一起看，检索要 `--hidden` 才搜归档内容；写归档节点要 `--allow-hidden`。**没有 `nodekb hide` 子命令**——归档用 `kb_hide` 工具（会搬进 `.hidden/` 并记 `.archive.json`），或自己手写 `{hidden}` / `hidden="true"` / 把文件移进 `.hidden/`（手写标记是原地标记，没有 `.archive.json` 记录）。
-- 批量改名的计划文件：`[{target, new_name}]` 或 `{"renames":[…]}`（也接受 `[["doc/a.md","b"]]`）；逐条重读库、中途失败即停，回执里写明前几条已落盘。**先跑 `--dry-run` 看一眼会改哪些引用。**
+| 命令 | 作用 |
+| --- | --- |
+| `nodekb list [--all] [--json]` | 默认列工作区库；`--all` 列全部注册范围与隐藏项，文本末尾另提示其它已见库 |
+| `nodekb read <TID\|定义ID>` | `--node/--toc/--raw`、`--offset/--limit`、`--find`、`--hidden` |
+| `nodekb search <查询>` | `--type`、`--limit/--offset`、`--snippet`、`--lines`、`--hidden` |
+| `nodekb backlinks <TID\|定义ID>` | 反查节点或定义的引用 |
+| `nodekb diag [--strict]` | 三档自检；支持 `--json` 与 `--out` |
+| `nodekb write <TID\|定义ID\|路径>` | `--mode append/replace/create/node/def`；`--content`、`--file` 或 `--stdin`；`--allow-hidden` |
+| `nodekb rename <目标\|tscl:旧ID> <新文件名\|新ID>` | `--dry-run`；文件或定义改名 |
+| `nodekb rename --batch <计划.json>` | 批量改名，逐条重读，中途失败即停；先 `--dry-run` |
+| `nodekb vcs [status\|log\|commit]` | 内嵌 git；`--count`，提交用 `--message` |
+
+公共参数：`--kb <库名|库目录|任意目录>`、`--json`、`--out <文件>`、`--cwd <目录>`。`--kb` 也可写成 `--lib`。省略时使用 `--cwd` 或进程当前目录。
+
+DSH CLI **没有** `init`、`register`、`plan`、`dump` 或 `webui` 子命令；建库与登记使用 `kb_init` / `kb_register` 工具，结构规划器属于通用 nodekb。
+
+## 库名与配置
+
+- 显式路径就是授权，不受工具层工作区白名单限制；按名字解析时使用当前目录发现结果与注册表。
+- 插件启动时把 `registries` / `libraries` / `workspace` / `exclude` / `advice` 写到 `~/.dsh/nodekb/config.json`，CLI 启动时读取，因此工具层与 CLI 的库名和 advice 配置一致。
+- `NODEKB_CONFIG` 可指定另一份配置。多 DSH profile 会共用默认文件；需要精确指定时使用 `--kb <路径>` 或独立 `NODEKB_CONFIG`。
+- `--out` 直接以 UTF-8 写文件；文件名以 `.json` 结尾时自动采用结构化输出，避免 Windows 管道中的中文编码问题。
+
+## 读写与诊断
+
+- `--toc` 默认展开两层；`--find` 整串没中按词退让，命中行号是当次文件快照坐标。
+- 归档读取/检索用 `--hidden`，归档写入用 `--allow-hidden`；CLI 没有 `hide` 子命令。
+- `mode=def` 的 target 是精确定义 ID；定义改名目标写 `tscl:<旧ID>`，新名为完整定义 ID。
+- 批量计划接受 `[{target,new_name}]`、`{"renames":[…]}` 或 `[["a","b"]]`。
+- 成功写入/改名按规则快照；写后有 error 或定义改名部分落盘时不快照，部分写入会附写后诊断。
+- `diag --json` 返回完整 report（含 advice.fix）；文本模式打印摘要、errors、warnings 与 advice.message。
+- 退出码：0 成功；1 无命中、无变更或部分写入；2 参数、库定位、校验或自检错误。
