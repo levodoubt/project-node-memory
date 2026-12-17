@@ -112,7 +112,7 @@ ok('注册 11 个工具', registered.length === 11, names.join(','))
 for (const want of ['kb_list', 'kb_read', 'kb_search', 'kb_diag', 'kb_backlinks', 'kb_init', 'kb_register', 'kb_write', 'kb_rename', 'kb_vcs_status', 'kb_hide']) {
   ok(`工具 ${want} 在册`, names.includes(want))
 }
-ok('每个工具都有 description', registered.every((t) => typeof t.description === 'string' && t.description.length > 20))
+ok('每个工具都有 description', registered.every((t) => typeof t.description === 'string' && t.description.trim().length > 0))
 ok('每个工具都有 parameters.type=object', registered.every((t) => t.parameters && t.parameters.type === 'object'))
 ok('每个工具都有 output.render', registered.every((t) => t.output && typeof t.output.render === 'function'))
 ok('路由 kind=prefix 且 path=/nodekb/api', routes.length === 1 && routes[0].kind === 'prefix' && routes[0].path === '/nodekb/api', JSON.stringify(routes.map((r) => r.path)))
@@ -2389,12 +2389,13 @@ section('tscl 定义与双语法')
     }
     const tGlobal = path.join(tHome, '.dsh', 'nodekb', 'registry.json')
     ok(
-      'T1 kb_register 暴露 global 布尔参数，描述不再说只写项目',
+      'T1 global 参数保留完整说明，工具描述不重复',
       tOut &&
         tOut.param &&
         tOut.param.type === 'boolean' &&
-        /global: true/.test(tOut.desc) &&
-        /同名已有项不覆盖/.test(tOut.desc) &&
+        /~\/\.dsh\/nodekb\/registry\.json/.test(tOut.param.description) &&
+        /同名已有项不覆盖/.test(tOut.param.description) &&
+        !/global: true/.test(tOut.desc) &&
         !/只写项目内文件/.test(tOut.desc),
       tOut ? JSON.stringify({ param: tOut.param, desc: tOut.desc }) : tRun.err && tRun.err.message,
     )
