@@ -4,9 +4,9 @@
 
 A DSH plugin that treats **a directory of Markdown as a knowledge base**: 11 `kb_*` tools for agents, a “项目节点知识库” panel for people, and a `nodekb` CLI that works outside DSH.
 
-There is no index database, embeddings store, or background scan. The library is the `.nodekb/` directory itself and remains ordinary Markdown after uninstalling. See [GitHub Releases](https://github.com/levodoubt/project-node-memory/releases) for release history.
+There is no index database, embeddings store, or background scan. The library is the `.nodekb/` directory itself and remains ordinary Markdown after uninstalling.
 
-## Core capabilities
+It shares knowledge bases with the MCP project [nodekb](https://github.com/levodoubt/nodekb), which can be used with other Harnesses outside DSH.
 
 - **Structure before content**: use `kb_read mode=toc`, then read a subtree, one node, a line window, or matching lines by TID.
 - **Stable addressing and one source of truth**: files, sections, and explicit `<node>` blocks have TIDs; `[[node="…"]]` links structure, while `<tscl>` and `[[tscl="…"]]` share values.
