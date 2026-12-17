@@ -4,9 +4,9 @@
 
 把 **Markdown 目录当成知识库** 的 DSH 插件：为 Agent 提供 11 个 `kb_*` 工具，为人类提供「项目节点知识库」面板，并提供可在 DSH 外使用的 `nodekb` CLI。
 
-没有索引数据库、向量或后台扫描。知识库就是项目中的 `.nodekb/` 目录；卸载插件后，内容仍是普通 Markdown。版本更新记录见 [GitHub Releases](https://github.com/levodoubt/project-node-memory/releases)。
+没有索引数据库、向量或后台扫描。知识库就是项目中的 `.nodekb/` 目录；卸载插件后，内容仍是普通 Markdown。
 
-## 核心能力
+它与 MCP 项目 [nodekb](https://github.com/levodoubt/nodekb) 共用知识库，后者可以用于 DSH 外的其它 Harness。
 
 - **先读结构再读正文**：`kb_read mode=toc` 提供有界目录；按 TID 读取整支、单节点、行窗或命中行。
 - **稳定寻址与单一真源**：文件、段和显式 `<node>` 都有 TID；结构引用使用 `[[node="…"]]`，共享值使用 `<tscl>` 与 `[[tscl="…"]]`。
@@ -52,16 +52,16 @@ kb_init → kb_write → kb_diag
 
 全部可选，写在 `cordis.patch.yml` 中本插件的 `config:` 下：
 
-| 键 | 默认 | 作用 |
-| --- | --- | --- |
-| `workspace` | 自动判定 | 覆盖工作区；工具调用优先使用会话头中的 cwd |
-| `libraries` | 无 | `名字: 目录`，登记工作区外的库；目录可以是技能目录或 `.nodekb` 本身 |
-| `registries` | 全局与工作区默认注册表 | 额外的 `kb_registry.json` |
-| `exclude` | 见下 | 自动发现时忽略的目录名，支持 `*` 与 `!pattern` |
-| `prompt.enabled` | `true` | 是否注册系统提示词段落 |
-| `skill.enabled` | `true` | 是否注册随包技能 |
-| `git` | `true` | 是否允许写入、改名、归档和初始化后的自动快照 |
-| `advice` | `{ display: true, minFragNodes: 10, fragChars: 500, longSection: 10000, maxItems: 5 }` | 改进建议开关、阈值与条数；`limit` 显式覆盖条数，`0` 为不限 |
+| 键               | 默认                                                                                   | 作用                                                                |
+| ---------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `workspace`      | 自动判定                                                                               | 覆盖工作区；工具调用优先使用会话头中的 cwd                          |
+| `libraries`      | 无                                                                                     | `名字: 目录`，登记工作区外的库；目录可以是技能目录或 `.nodekb` 本身 |
+| `registries`     | 全局与工作区默认注册表                                                                 | 额外的 `kb_registry.json`                                           |
+| `exclude`        | 见下                                                                                   | 自动发现时忽略的目录名，支持 `*` 与 `!pattern`                      |
+| `prompt.enabled` | `true`                                                                                 | 是否注册系统提示词段落                                              |
+| `skill.enabled`  | `true`                                                                                 | 是否注册随包技能                                                    |
+| `git`            | `true`                                                                                 | 是否允许写入、改名、归档和初始化后的自动快照                        |
+| `advice`         | `{ display: true, minFragNodes: 10, fragChars: 500, longSection: 10000, maxItems: 5 }` | 改进建议开关、阈值与条数；`limit` 显式覆盖条数，`0` 为不限          |
 
 默认排除 `tmp`、`tmp_*`、`temp*`、`.tmp*`、`*_probe`、`nodekb_lab`、`__pycache__`、`_release_assets`、`venv`。额外名字与默认名单叠加，`!tmp_keep` 可强制放行：
 
@@ -91,19 +91,19 @@ config:
 
 ## 工具
 
-| 工具 | 当前能力 |
-| --- | --- |
-| `kb_list` | 列出可用库、来源、别名和本次解析的工作区；支持 `format: "json"` |
-| `kb_read` | 读取整支、节点、目录或元信息；支持行窗、找词、归档节点和结构化输出；也可按定义 ID 读取定义 |
-| `kb_search` | 中文 2-gram、多词加权与子串兜底；支持类型、分页、行级命中、归档节点和结构化输出 |
-| `kb_diag` | 输出 errors / warnings / advice 三档 report；`strict` 把 warnings 计入失败，JSON 模式按 `exit_code` 判断 |
-| `kb_backlinks` | 反查节点或 `<tscl>` 定义的引用位置 |
-| `kb_write` | `append` / `replace` / `create` / `node` / `def` 五种模式；写后诊断并按规则快照 |
-| `kb_rename` | 文件或定义改名并重写真实引用；支持 dry-run，报告并发跳过、部分写入和写后诊断 |
-| `kb_hide` | 归档或恢复文件、文件夹、段和显式节点；保留 TID 与引用 |
-| `kb_init` | 幂等创建 `.nodekb` 骨架；`dir` 必须是库目录本身 |
-| `kb_register` | 项目级或全局登记已有库 |
-| `kb_vcs_status` | 查看内嵌 git 最近快照和未提交改动；`count` 默认 5、最多 50 |
+| 工具            | 当前能力                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| `kb_list`       | 列出可用库、来源、别名和本次解析的工作区；支持 `format: "json"`                                          |
+| `kb_read`       | 读取整支、节点、目录或元信息；支持行窗、找词、归档节点和结构化输出；也可按定义 ID 读取定义               |
+| `kb_search`     | 中文 2-gram、多词加权与子串兜底；支持类型、分页、行级命中、归档节点和结构化输出                          |
+| `kb_diag`       | 输出 errors / warnings / advice 三档 report；`strict` 把 warnings 计入失败，JSON 模式按 `exit_code` 判断 |
+| `kb_backlinks`  | 反查节点或 `<tscl>` 定义的引用位置                                                                       |
+| `kb_write`      | `append` / `replace` / `create` / `node` / `def` 五种模式；写后诊断并按规则快照                          |
+| `kb_rename`     | 文件或定义改名并重写真实引用；支持 dry-run，报告并发跳过、部分写入和写后诊断                             |
+| `kb_hide`       | 归档或恢复文件、文件夹、段和显式节点；保留 TID 与引用                                                    |
+| `kb_init`       | 幂等创建 `.nodekb` 骨架；`dir` 必须是库目录本身                                                          |
+| `kb_register`   | 项目级或全局登记已有库                                                                                   |
+| `kb_vcs_status` | 查看内嵌 git 最近快照和未提交改动；`count` 默认 5、最多 50                                               |
 
 读类工具 `kb_list` / `kb_read` / `kb_search` / `kb_backlinks` / `kb_diag` 均支持 `format: "json"`。工具完整 description 和参数文本见根目录审阅流程生成的审阅稿；写法细则以随包技能为准。
 
@@ -124,7 +124,9 @@ config:
 ```
 
 - 顶层显式节点缺省挂文件节点，嵌套显式节点缺省挂外层节点，`##` 段恒挂文件节点。
-- ``` 与 ~~~ 围栏以及行内代码中的标签和引用不解析，也不会被改名重写。
+- ```与 ~~~ 围栏以及行内代码中的标签和引用不解析，也不会被改名重写。
+
+  ```
 - `mode=node` 就地改一个显式节点或段；`mode=def` 只改定义体；整篇重写使用路径加 `mode=replace`。
 - 路径必须是小写 `.md`，并通过词法与真实路径边界检查。点目录和点文件不按维护链路写入，`.hidden/` 归档写入需要 `allow_hidden: true`。
 - 成功写入、改名、归档和初始化可自动快照；读操作不快照，写后有 error 或定义改名部分落盘时不快照。
@@ -194,15 +196,15 @@ npm run check
 
 安装后可通过以下端点检查实际运行状态：
 
-| 端点 | 用途 |
-| --- | --- |
-| `/nodekb/api/version` | 当前处理器版本 |
-| `/nodekb/api/tools` | 工具注册成功与失败清单 |
-| `/nodekb/api/prompt` | 系统提示词注册状态 |
-| `/nodekb/api/skill` | 随包技能注册状态 |
-| `/nodekb/api/client-report` | 浏览器槽位注册进度 |
-| `/nodekb/api/where` | 工作区判定依据与结果 |
-| `/nodekb/api/vcs` | 只读版本快照状态与历史 |
+| 端点                        | 用途                   |
+| --------------------------- | ---------------------- |
+| `/nodekb/api/version`       | 当前处理器版本         |
+| `/nodekb/api/tools`         | 工具注册成功与失败清单 |
+| `/nodekb/api/prompt`        | 系统提示词注册状态     |
+| `/nodekb/api/skill`         | 随包技能注册状态       |
+| `/nodekb/api/client-report` | 浏览器槽位注册进度     |
+| `/nodekb/api/where`         | 工作区判定依据与结果   |
+| `/nodekb/api/vcs`           | 只读版本快照状态与历史 |
 
 ## 边界与卸载
 
