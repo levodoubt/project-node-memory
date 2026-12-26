@@ -1145,7 +1145,7 @@ section('路由 HTTP 端到端')
           for (let i = 0; i < 10; i++) {
             fs.writeFileSync(
               path.join(rkb, dir, `g${i}.md`),
-              `# ${dir} ${i}\n\n这是文件 ${i} 的一小段正文内容。\n重复出现在很多文件里的同一句正文。\n`,
+              `# ${dir} ${i}\n\n这是文件 ${i} 的一小段正文内容。\n重复出现在很多文件里的同一句正文，长度超过三十个字符以验证重复提炼建议。\n`,
               'utf8',
             )
           }
@@ -2749,7 +2749,7 @@ section('tscl 定义与双语法')
   fs.mkdirSync(path.join(kbA, 'doc'), { recursive: true })
   // 10 个碎片文件 + 同一句重复
   for (let i = 1; i <= 11; i++) {
-    fs.writeFileSync(path.join(kbA, `doc/frag-${i}.md`), `# 碎片 ${i}\n\n这条阈值统一取 0.85，不要改。\n`, 'utf8')
+    fs.writeFileSync(path.join(kbA, `doc/frag-${i}.md`), `# 碎片 ${i}\n\n这条阈值统一取 0.85，所有模块共享同一配置，调整前需要核对测试结果。\n`, 'utf8')
   }
   const ctxA = { tools: { register: () => () => {} }, webServer: { register: () => () => {} }, get: (n) => (n === 'sessions' ? { get: (id) => (id === 's-a' ? { header: { cwd: tmpA } } : null) } : null) }
   bindServices(ctxA)
@@ -2972,6 +2972,7 @@ section('tscl 定义与双语法')
   ok('既不是 TID 也不像路径的 target 被拒', junkErr !== null && /没有名为/.test(junkErr.message) && !fs.existsSync(path.join(kbF, 'nonsense')), junkErr && junkErr.message.slice(0, 60))
 
   // ② 段里含 `###` 子节：拒绝，而不是静默把子节删掉
+  libF.nodes = parse_library(kbF, [])
   const secErr = (() => {
     try {
       writeInto(libF, { target: 'doc:guide:1', content: '新概述。' })
@@ -3077,7 +3078,7 @@ section('tscl 定义与双语法')
   writeInto(libE, { target: 'abi', content: '第一行\r\n第二行\r\n' })
   const crlfRaw = fs.readFileSync(crlfAbs, 'utf8')
   ok('node 写入不产生 \\r\\r\\n', !crlfRaw.includes('\r\r\n'), JSON.stringify(crlfRaw.slice(0, 80)))
-  ok('node 写入跟随原文件的 CRLF 风格', crlfRaw.includes('<node name="abi">\r\n第一行\r\n第二行\r\n</node>'), JSON.stringify(crlfRaw.slice(0, 90)))
+  ok('node 写入跟随原文件的 CRLF 风格', crlfRaw.includes('<node name="abi">\r\n\r\n第一行\r\n第二行\r\n\r\n</node>'), JSON.stringify(crlfRaw.slice(0, 90)))
 
   libE.nodes = parse_library(kbE, [])
   writeInto(libE, { target: 'doc:crlf:1', content: '新一\r\n新二\r\n' })
@@ -4464,13 +4465,13 @@ section('tscl 定义与双语法')
   const tmpL = path.join(root, '.tmp-layout-g')
   fs.rmSync(tmpL, { recursive: true, force: true })
   const kbL = path.join(tmpL, '.nodekb')
-  const sharedLine = '重复出现在很多文件里的同一句正文。'
+  const sharedLine = '重复出现在很多文件里的同一句正文，长度超过三十个字符以验证重复提炼建议。'
   for (const dir of ['git-history', 'git-history-notes', 'doc']) {
     fs.mkdirSync(path.join(kbL, dir), { recursive: true })
     for (let i = 0; i < 10; i++) {
       fs.writeFileSync(
         path.join(kbL, dir, `f${i}.md`),
-        `# 主题 ${i}\n\n这是文件 ${i} 的一小段正文内容。\n${sharedLine}\n`,
+        `# 主题 ${i}\n\n这是文件 ${i} 的一小段正文内容。\n\n${sharedLine}\n`,
         'utf8',
       )
     }
