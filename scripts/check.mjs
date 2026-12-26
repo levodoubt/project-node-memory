@@ -194,6 +194,12 @@ const readSub = await byName.kb_read.execute({ kb: FIX, target: 'doc', mode: 'su
 ok('kb_read subtree 展开引用', readSub.text.includes('## ') && readSub.chars > 40, String(readSub.chars))
 
 const searched = await byName.kb_search.execute({ kb: FIX, query: '拷贝' }, {})
+const rankedHit = await byName.kb_search.execute({ kb: FIX, query: '拷贝', profile: 'ranked',scope:'fact:abi-trap' }, {})
+ok('ranked scope 按实际父链搜索', rankedHit.hits[0]?.ref === 'fact:abi-trap')
+const compactHit = await byName.kb_search.execute({ kb: FIX, query: '拷贝', profile: 'compact' }, {})
+ok('compact 按 ref 定位', compactHit.hits.length <= 3 && compactHit.text.includes(compactHit.hits[0].ref))
+const autoHit = await byName.kb_read.execute({ kb: FIX, target: compactHit.hits[0].ref, mode: 'auto' }, {})
+ok('auto 读取命中', !!autoHit.view && autoHit.text.includes('拷贝'))
 ok('kb_search 有命中', searched.total > 0 && searched.hits.length > 0, JSON.stringify(searched.total))
 ok('kb_search 命中带稳定 tid', searched.hits.every((h) => typeof h.tid === 'string' && h.tid.length > 0))
 
@@ -992,7 +998,7 @@ ok('Icon() 返回 svg', (() => {
   ok('检索框右侧有「×」清空键', /className: 'nkb-qbox'/.test(clientSrc) && /nkb-qclear/.test(clientSrc))
   ok('「×」只在有检索内容时出现', /query \|\| hits[\s\S]{0,80}nkb-qclear/.test(clientSrc))
   ok('退出检索清空 query 与命中列表', /function exitSearch\(\) \{[\s\S]*?setQuery\(''\)[\s\S]*?setHits\(null\)/.test(clientSrc))
-  ok('点命中只换预览、不退出检索', /function openHit\(tid\) \{[\s\S]{0,220}setSel\(tid\)[\s\S]{0,220}setFocus/.test(clientSrc) && /openHit\(hit\.tid\)/.test(clientSrc))
+  ok('点命中只换预览、不退出检索', /function openHit\(tid\) \{[\s\S]{0,220}setSel\(tid\)[\s\S]{0,220}setFocus/.test(clientSrc) && clientSrc.includes('openHit(hit.ref || hit.tid)'))
   ok('命中片段的命中词被高亮', /hlNodes\(String\(hit\.snippet/.test(clientSrc) && /mark\.nkb-hl\{[^}]*background/.test(clientSrc))
   ok('预览点命中后滚到第一处高亮', /querySelector\('mark\.nkb-hl'\)/.test(clientSrc) && /scrollIntoView/.test(clientSrc))
   ok('Esc 也能退出检索', /e\.key === 'Escape'/.test(clientSrc))

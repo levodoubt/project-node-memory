@@ -18,7 +18,7 @@
 
 公共参数：`--kb <库名|库目录|任意目录>`、`--json`、`--out <文件>`、`--cwd <目录>`。`--kb` 也可写成 `--lib`。省略时使用 `--cwd` 或进程当前目录。
 
-DSH CLI **没有** `init`、`register`、`plan`、`dump` 或 `webui` 子命令；建库与登记使用 `kb_init` / `kb_register` 工具，结构规划器属于通用 nodekb。
+DSH CLI **没有** `init`、`register`、`dump` 或 `webui` 子命令；建库与登记使用 `kb_init` / `kb_register` 工具。plan 只读预演，禁用 --out。
 
 ## 库名与配置
 
@@ -36,3 +36,11 @@ DSH CLI **没有** `init`、`register`、`plan`、`dump` 或 `webui` 子命令�
 - 成功写入/改名按规则快照；写后有 error 或定义改名部分落盘时不快照，部分写入会附写后诊断。
 - `diag --json` 返回完整 report（含 advice.fix）；文本模式打印摘要、errors、warnings 与 advice.message。
 - 退出码：0 成功；1 无命中、无变更或部分写入；2 参数、库定位、校验或自检错误。
+
+## 按需阅读与拆分
+
+`search --profile ranked --scope doc` 限定子树。用 `read <ref> --auto`，按需加 --cursor。旧引擎使用 --limit 3 --snippet 100 与 read --find。
+
+`diag --profile reading [--scope TID] [--limit 5] [--cursor C] [--json]` 按文件筛查。
+
+`plan 计划.json --reading [--json]` 仅 dry-run。示例计划为 `[{"op":"split","from":"doc:a","nodes":["doc:a:2"],"to":"doc/b.md","pointer":true}]`。move 使用 node 和已有目标 to。检查最大正文、文件、子树、首屏和页数。目录页不含下钻。JSON 核对旧地址复用、定义迁移和反链，另查库外引用。冲突或新增错误退出 2。
