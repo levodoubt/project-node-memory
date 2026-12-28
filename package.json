@@ -17,7 +17,8 @@
     "url": "https://github.com/levodoubt/project-node-memory/issues"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "tag": "latest"
   },
   "keywords": [
     "dsh-plugin",

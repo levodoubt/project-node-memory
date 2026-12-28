@@ -50,8 +50,7 @@ jobs:
           '
 
       - name: publish to npm (OIDC, provenance automatic)
-        # npm 要求预发布版本（如 1.8.1-fix1）显式给 --tag；显式 latest 让常规安装取到修复版
-        run: npm publish --access public --tag latest
+        run: npm publish --access public
 
       - name: pack and attach the tarball to a release
         env:
