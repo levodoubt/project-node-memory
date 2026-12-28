@@ -1065,11 +1065,19 @@ section('路由 HTTP 端到端')
   } else {
     let routeHandler = null
     const fakeWs = path.resolve(root, FIX)
+    const routeElsewhere = path.resolve(root, 'nope')
     const routeCtx = {
       tools: { register: () => () => {} },
       webServer: { register: (r) => { routeHandler = r.handler; return () => {} } },
       get: (k) => (k === 'workspaceRegistry'
-        ? { list: () => [{ id: 'w1', title: 'fixture', path: fakeWs }, { id: 'w2', title: 'elsewhere', path: path.resolve(root, 'nope') }] }
+        ? {
+            // 老版记录直接带 path；workspace domain v3 只带 defaultEnvironmentId，目录问 environments
+            list: () => [
+              { id: 'w1', title: 'fixture', path: fakeWs },
+              { id: 'w2', title: 'elsewhere', defaultEnvironmentId: 'env-2' },
+            ],
+            environments: { mainDirectory: (id) => (id === 'env-2' ? routeElsewhere : undefined) },
+          }
         : undefined),
     }
     host.apply(routeCtx, {})
@@ -1089,6 +1097,7 @@ section('路由 HTTP 端到端')
       const wss = await j('/workspaces')
       ok('GET /workspaces 200 且总有 workspaces 数组', wss.status === 200 && Array.isArray(wss.body.workspaces), String(wss.status))
       ok('/workspaces 映射注册表的 id/title/path', wss.body.workspaces.length === 2 && wss.body.workspaces[0].path === fakeWs, JSON.stringify(wss.body.workspaces).slice(0, 120))
+      ok('/workspaces 认 v3 记录（defaultEnvironmentId → environments.mainDirectory）', wss.body.workspaces.length === 2 && wss.body.workspaces[1].path === routeElsewhere && wss.body.workspaces[1].title === 'elsewhere', JSON.stringify(wss.body.workspaces).slice(0, 160))
       ok('/workspaces 标出哪些目录有 .nodekb', wss.body.workspaces[0].nodekb === true && wss.body.workspaces[1].nodekb === false)
 
       const tree2 = await j(`/tree?lib=${lib}`)
@@ -1923,7 +1932,11 @@ section('tscl 定义与双语法')
     webServer: { register: () => () => {} },
     get: (name) => {
       if (name === 'sessions') return { get: (id) => (id === 's-1' ? { header: { cwd: wsRoot } } : null) }
-      if (name === 'workspaceRegistry') return { list: () => [{ path: wsRoot }, { path: otherWs }] }
+      if (name === 'workspaceRegistry') return {
+        // 老版记录带 path；DSH 0.4 的 workspace domain v3 只带 defaultEnvironmentId，目录在 environments 里
+        list: () => [{ path: wsRoot }, { id: 'w-other', title: 'other', defaultEnvironmentId: 'env-other' }],
+        environments: { mainDirectory: (id) => (id === 'env-other' ? otherWs : undefined) },
+      }
       return null
     },
   }
@@ -1936,6 +1949,9 @@ section('tscl 定义与双语法')
   ok('kb_list 报出工作区来源', listed.workspaceFrom === 'session.header.cwd', String(listed.workspaceFrom))
   ok('kb_list 列绝对路径', listed.libs.every((r) => path.isAbsolute(r.path)), JSON.stringify(listed.libs.slice(0, 2)))
   ok('kb_list 不含 lib 参数（单参数定位）', !t2.kb_list.parameters.properties || !t2.kb_list.parameters.properties.lib)
+  // v3 工作区记录：别人的工作区要进允许范围（extraRoots），未登记的跨工作区库才读得到
+  const readByV3 = await t2.kb_read.execute({ kb: otherWs }, { agent: { id: 's-1' } })
+  ok('v3 工作区记录让跨工作区路径可读（defaultEnvironmentId → mainDirectory）', /别人的库/.test(readByV3.text), readByV3.text.slice(0, 60))
 
   // 跨工作区守卫：目标落在另一个已登记工作区里要拒绝，并报出双方路径
   let guardErr = ''
