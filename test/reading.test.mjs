@@ -109,6 +109,9 @@ test('auto navigation, projection cursor and stale cursor handling', t => {
   } while (cursor)
   assert.equal(joined, body)
   assert.equal(read('a:2', { cursor: read('a:1').cursor }).code, 2)
+  const tail = read('a:2')
+  assert.equal('cursor' in tail, false)
+  assert.deepEqual(tail, JSON.parse(JSON.stringify(tail)))
 })
 
 import { loadRules } from '../lib/engine/rules.js'
@@ -170,7 +173,10 @@ test('reading audit: thresholds, file detail, ignores, cursor and hidden', t => 
   assert.throws(()=>audit({scope:'missing'}))
   assert.throws(()=>audit({limit:0}))
   const detail = audit({scope:'a'})
-  assert.equal(audit({scope:'a',cursor:detail.cursor}).items[0].nodes.length,2)
+  const detailLast = audit({scope:'a',cursor:detail.cursor})
+  assert.equal(detailLast.items[0].nodes.length,2)
+  assert.equal('cursor' in detailLast, false)
+  assert.deepEqual(detailLast, JSON.parse(JSON.stringify(detailLast)))
   write('diag_ignore.json',JSON.stringify({advice:[{code:'^long-body$',tid:'^b$'}]}))
   assert.equal(audit().counts.ignored,1)
   assert.throws(()=>audit({cursor:first.cursor}))
@@ -188,6 +194,21 @@ test('reading audit tracks expansion and file exemptions', t => {
   const r=readingAudit(parse_library(root),root,{profile:'reading'})
   assert.equal(r.counts.ignored,1)
   assert.equal(r.items[0].nodes.find(n=>n.embeds).embeds[0].chars,1600)
+})
+
+test('DSH auto read and reading diag return lossless JSON on last page', async t => {
+  const { buildTools } = await import('../lib/host/tools.js')
+  const { nodekb } = fixture(t)
+  fs.writeFileSync(path.join(nodekb, 'a.md'), '# A\nshort\n')
+  const tools = {}
+  buildTools({ tools: { register: tool => { tools[tool.name] = tool } } }, { git: false })
+  const exec = { workspace: path.dirname(nodekb) }
+  const read = await tools.kb_read.execute({ kb: nodekb, target: 'a', mode: 'auto' }, exec)
+  assert.deepEqual(read, JSON.parse(JSON.stringify(read)))
+  assert.equal('cursor' in read, false)
+  const diag = await tools.kb_diag.execute({ kb: nodekb, profile: 'reading' }, exec)
+  assert.deepEqual(diag, JSON.parse(JSON.stringify(diag)))
+  assert.equal('cursor' in diag.reading, false)
 })
 
 test('host reading diagnosis',async t=>{
